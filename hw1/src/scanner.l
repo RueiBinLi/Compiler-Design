@@ -23,10 +23,42 @@ static void listLiteral(const char *name, const char *literal);
 
 %}
 
+delimiters [,;:()\[\]]
+
+arithmetic [-+*/]|mod|:=?
+relational "<"|"<="|"<>"|">="|">"
+logical and|or|not
+
+declaration var|def
+type array|of|boolean|integer|real|string
+value true|false
+flow_of_control while|do|if|then|else|for|to
+block begin|end
+statement print|read|return
+
+letter [a-zA-Z]
+digit [0-9]
+
+identifier {letter}({letter}|{digit})*
+
+octal 0[0-7]+
+decimal 0|[1-9]{digit}*
+decimal_floating_point {decimal}\.(0|{digit}*[1-9])
+
+scientific {decimal}(E|e)[-+]?{decimal}
+
+%s COMMENT
+
 %%
 "(" { listToken("("); }
 
     /* Catch the character which is not accepted by rules above */
+
+<COMMENT>.  ;
+<COMMENT>"*/" BEGIN INITIAL; // The default state is <INITIAL> or 0
+<INITIAL>.  ECHO;
+<INITIAL>"/*" BEGIN COMMENT;
+
 . {
     printf("Error at line %d: bad character \"%s\"\n", line_num, yytext);
     exit(-1);
