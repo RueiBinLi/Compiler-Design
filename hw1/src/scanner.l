@@ -74,7 +74,7 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 {statement} { listKWToken(yytext); }
 
 {identifier} { listLiteral("id", yytext); }
-{octal} { listLiteral("octal_integer", yytext); }
+{octal} { listLiteral("oct_integer", yytext); }
 {decimal} { listLiteral("integer", yytext); }
 {decimal_floating_point} { listLiteral("float", yytext); }
 
@@ -113,12 +113,12 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 <CPlus_COMMENT>\n BEGIN INITIAL;
 <INITIAL>"//" BEGIN CPlus_COMMENT;
 
+[ \t\n] ;
+
 . {
     printf("Error at line %d: bad character \"%s\"\n", line_num, yytext);
     exit(-1);
 }
-
-[ \t\n] ;
 
 %%
 
