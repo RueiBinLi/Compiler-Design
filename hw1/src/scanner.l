@@ -21,9 +21,7 @@ static void updateCurrentLine(const char *source);
 static void listToken(const char *name);
 static void listLiteral(const char *name, const char *literal);
 
-char buffer[1024];
-int buffer_index = 0;
-#define APPEND_CHAR(c) if (buffer_index < 1023) buffer[buffer_index++] = (c)
+#define APPEND_CHAR(c) if (col_num < MAX_LINE_NUM) current_line[col_num++ - 1] = (c)
 
 %}
 
@@ -84,12 +82,12 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 } */
 <QUOTE>"\"" {
     BEGIN INITIAL;
-    buffer[buffer_index] = '\0';
+    current_line[col_num-1] = '\0';
 }
 <INITIAL>"\"" {
     BEGIN QUOTE;
-    buffer_index = 0;
-    buffer[0] = '\0';
+    col_num = 1;
+    current_line[0] = '\0';
 }
 
 <C_COMMENT>.  { updateCurrrentLine(yytext[0]) };
