@@ -19,9 +19,12 @@ static char current_line[MAX_LINE_LEN];
 
 static void updateCurrentLine(const char *source);
 static void listToken(const char *name);
+static void listKWToken(const char *name);
 static void listLiteral(const char *name, const char *literal);
 
-#define APPEND_CHAR(c) if (col_num < MAX_LINE_NUM) current_line[col_num++ - 1] = (c)
+static char buffer[MAX_LINE_LEN];
+uint32_t buffer_index = 0;
+#define APPEND_CHAR(c) if (buffer_index < MAX_LINE_LEN) buffer[buffer_index++] = (c)
 
 %}
 
@@ -31,7 +34,7 @@ arithmetic [-+*/]|mod|:=
 relational "<"|"<="|"<>"|">="|">"|"="
 logical and|or|not
 
-// Reserved Words
+/* Reserved Words */
 declaration var|def
 type array|of|boolean|integer|real|string
 value true|false
@@ -62,7 +65,7 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 {relational} { listToken(yytext); }
 {logical} { listToken(yytext); }
 
-// Reserved Words
+    /* Reserved Words */
 {declaration} { listKWToken(yytext); }
 {type} { listKWToken(yytext); }
 {value} { listKWToken(yytext); }
@@ -71,9 +74,10 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 {statement} { listKWToken(yytext); }
 
 {identifier} { listLiteral("id", yytext); }
-{octal} { listLiteral("octal_integer", yytext); }ECHO;
+{octal} { listLiteral("octal_integer", yytext); }
 {decimal} { listLiteral("integer", yytext); }
 {decimal_floating_point} { listLiteral("float", yytext); }
+
 {scientific} { listLiteral("scientific", yytext); }
 
 "//&"[ST][-+].* {
@@ -85,20 +89,20 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 
     /* Catch the character which is not accepted by rules above */
 <QUOTE>"\"\"" { APPEND_CHAR('"'); }
-<QUOTE>. { APPEND_CHAR(yytext[0]); }
-/* <QUOTE>\n {
-    BEGIN INITIAL;
-    printf("Error: Unclosed String.");
-} */
+    /* <QUOTE>\n {
+        BEGIN INITIAL;
+        printf("Error: Unclosed String.");
+    } */
 <QUOTE>"\"" {
     BEGIN INITIAL;
-    current_line[col_num-1] = '\0';
-    listLiteral("string", current_line);
+    buffer[buffer_index] = '\0';
+    listLiteral("string", buffer);
 }
+<QUOTE>. { APPEND_CHAR(yytext[0]); }
 <INITIAL>"\"" {
     BEGIN QUOTE;
-    col_num = 1;
-    current_line[0] = '\0';
+    buffer_index = 0;
+    buffer[0] = '\0';
 }
 
 <C_COMMENT>.  ;
@@ -108,8 +112,6 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 <CPlus_COMMENT>. ;
 <CPlus_COMMENT>\n BEGIN INITIAL;
 <INITIAL>"//" BEGIN CPlus_COMMENT;
-
-<INITIAL>.  ECHO;
 
 . {
     printf("Error at line %d: bad character \"%s\"\n", line_num, yytext);
