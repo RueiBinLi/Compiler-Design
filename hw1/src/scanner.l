@@ -106,6 +106,7 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 }
 
 <C_COMMENT>.  ;
+<C_COMMENT>\n ;
 <C_COMMENT>"*/" BEGIN INITIAL; // The default state is <INITIAL> or 0
 <INITIAL>"/*" BEGIN C_COMMENT;
 
