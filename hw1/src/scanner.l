@@ -31,6 +31,7 @@ arithmetic [-+*/]|mod|:=
 relational "<"|"<="|"<>"|">="|">"|"="
 logical and|or|not
 
+// Reserved Words
 declaration var|def
 type array|of|boolean|integer|real|string
 value true|false
@@ -50,28 +51,37 @@ decimal_floating_point {decimal}\.(0|{digit}*[1-9])
 
 scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1-9])(E|e)[-+]?{decimal}
 
-
 %x QUOTE
 %x C_COMMENT
 %x CPlus_COMMENT
 
 %%
 "(" { listToken("("); }
-{delimiters} ECHO;
-{arithmetic} ECHO;
-{relational} ECHO;
-{logical} ECHO;
-{declaration} ECHO;
-{type} ECHO;
-{value} ECHO;
-{flow_of_control} ECHO;
-{block} ECHO;
-{statement} ECHO;
-{identifier} ECHO;
-{octal} ECHO;
-{decimal} ECHO;
-{decimal_floating_point} ECHO;
-{scientific} ECHO;
+{delimiters} { listToken(yytext); }
+{arithmetic} { listToken(yytext); }
+{relational} { listToken(yytext); }
+{logical} { listToken(yytext); }
+
+// Reserved Words
+{declaration} { listKWToken(yytext); }
+{type} { listKWToken(yytext); }
+{value} { listKWToken(yytext); }
+{flow_of_control} { listKWToken(yytext); }
+{block} { listKWToken(yytext); }
+{statement} { listKWToken(yytext); }
+
+{identifier} { listLiteral("id", yytext); }
+{octal} { listLiteral("octal_integer", yytext); }ECHO;
+{decimal} { listLiteral("integer", yytext); }
+{decimal_floating_point} { listLiteral("float", yytext); }
+{scientific} { listLiteral("scientific", yytext); }
+
+"//&"[ST][-+].* {
+    if (yytext[3] == 'S' && yytext[4] == '+') opt_src = 1;
+    else if (yytext[3] == 'S' && yytext[4] == '-') opt_src = 0;
+    else if (yytext[3] == 'T' && yytext[4] == '+') opt_tok = 1;
+    else if (yytext[3] == 'T' && yytext[4] == '-') opt_tok = 0;
+}
 
     /* Catch the character which is not accepted by rules above */
 <QUOTE>"\"\"" { APPEND_CHAR('"'); }
@@ -83,6 +93,7 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 <QUOTE>"\"" {
     BEGIN INITIAL;
     current_line[col_num-1] = '\0';
+    listLiteral("string", current_line);
 }
 <INITIAL>"\"" {
     BEGIN QUOTE;
@@ -90,13 +101,13 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
     current_line[0] = '\0';
 }
 
-<C_COMMENT>.  { updateCurrrentLine(yytext[0]) };
+<C_COMMENT>.  ;
 <C_COMMENT>"*/" BEGIN INITIAL; // The default state is <INITIAL> or 0
 <INITIAL>"/*" BEGIN C_COMMENT;
 
-<CPlus_COMMENT>. { updateCurrentLine(yytext[0]) };
+<CPlus_COMMENT>. ;
 <CPlus_COMMENT>\n BEGIN INITIAL;
-<INITIAL>"\\" BEGIN CPlus_COMMENT;
+<INITIAL>"//" BEGIN CPlus_COMMENT;
 
 <INITIAL>.  ECHO;
 
@@ -135,6 +146,12 @@ static void updateCurrentLine(const char *source) {
 static void listToken(const char *name) {
     if (opt_tok) {
         printf("<%s>\n", name);
+    }
+}
+
+static void listKWToken(const char *name) {
+    if (opt_tok) {
+        printf("<KW%s>\n", name);
     }
 }
 
