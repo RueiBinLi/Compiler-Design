@@ -21,6 +21,9 @@ static void updateCurrentLine(const char *source);
 static void listToken(const char *name);
 static void listLiteral(const char *name, const char *literal);
 
+char buffer[1024];
+int buffer_index = 0;
+
 %}
 
 delimiters [,;:()\[\]]
@@ -47,12 +50,37 @@ decimal_floating_point {decimal}\.(0|{digit}*[1-9])
 
 scientific {decimal}(E|e)[-+]?{decimal}
 
+
+%s QUOTE
 %s COMMENT
 
 %%
 "(" { listToken("("); }
 
     /* Catch the character which is not accepted by rules above */
+<QUOTE>"\"\"" {
+    if (buffer_index < 1023) {
+        buffer[buffer_index++] = '"';
+    }
+}
+<QUOTE>. {
+    if (buffer_index < 1023) {
+        buffer[buffer_index++] = yytext[0];
+    }
+}
+<QUOTE>\n {
+    BEGIN INITIAL;
+    printf("Error: Unclosed String.");
+}
+<QUOTE>"\"" {
+    BEGIN INITIAL;
+    buffer[buffer_index] = '\0';
+}
+<INITIAL>"\"" {
+    BEGIN QUOTE;
+    buffer_index = 0;
+    buffer[0] = '\0';
+}
 
 <COMMENT>.  ;
 <COMMENT>"*/" BEGIN INITIAL; // The default state is <INITIAL> or 0
