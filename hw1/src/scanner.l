@@ -54,7 +54,8 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
 
 
 %x QUOTE
-%x COMMENT
+%x C_COMMENT
+%x CPlus_COMMENT
 
 %%
 "(" { listToken("("); }
@@ -91,10 +92,14 @@ scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1
     buffer[0] = '\0';
 }
 
-<COMMENT>.  ;
-<COMMENT>"*/" BEGIN INITIAL; // The default state is <INITIAL> or 0
-<INITIAL>"/*" BEGIN COMMENT;
-<INITIAL>"//" BEGIN COMMENT;
+<C_COMMENT>.  { updateCurrrentLine(yytext[0]) };
+<C_COMMENT>"*/" BEGIN INITIAL; // The default state is <INITIAL> or 0
+<INITIAL>"/*" BEGIN C_COMMENT;
+
+<CPlus_COMMENT>. { updateCurrentLine(yytext[0]) };
+<CPlus_COMMENT>\n BEGIN INITIAL;
+<INITIAL>"\\" BEGIN CPlus_COMMENT;
+
 <INITIAL>.  ECHO;
 
 . {
