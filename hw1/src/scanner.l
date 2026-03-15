@@ -23,13 +23,14 @@ static void listLiteral(const char *name, const char *literal);
 
 char buffer[1024];
 int buffer_index = 0;
+#define APPEND_CHAR(c) if (buffer_index < 1023) buffer[buffer_index++] = (c)
 
 %}
 
 delimiters [,;:()\[\]]
 
-arithmetic [-+*/]|mod|:=?
-relational "<"|"<="|"<>"|">="|">"
+arithmetic [-+*/]|mod|:=
+relational "<"|"<="|"<>"|">="|">"|"="
 logical and|or|not
 
 declaration var|def
@@ -46,32 +47,40 @@ identifier {letter}({letter}|{digit})*
 
 octal 0[0-7]+
 decimal 0|[1-9]{digit}*
+nonZero_decimal [1-9]{digit}*
 decimal_floating_point {decimal}\.(0|{digit}*[1-9])
 
-scientific {decimal}(E|e)[-+]?{decimal}
+scientific ({nonZero_decimal}|{nonZero_decimal}\.(0|{digit}*[1-9])|0\.{digit}*[1-9])(E|e)[-+]?{decimal}
 
 
-%s QUOTE
-%s COMMENT
+%x QUOTE
+%x COMMENT
 
 %%
 "(" { listToken("("); }
+{delimiters} ECHO;
+{arithmetic} ECHO;
+{relational} ECHO;
+{logical} ECHO;
+{declaration} ECHO;
+{type} ECHO;
+{value} ECHO;
+{flow_of_control} ECHO;
+{block} ECHO;
+{statement} ECHO;
+{identifier} ECHO;
+{octal} ECHO;
+{decimal} ECHO;
+{decimal_floating_point} ECHO;
+{scientific} ECHO;
 
     /* Catch the character which is not accepted by rules above */
-<QUOTE>"\"\"" {
-    if (buffer_index < 1023) {
-        buffer[buffer_index++] = '"';
-    }
-}
-<QUOTE>. {
-    if (buffer_index < 1023) {
-        buffer[buffer_index++] = yytext[0];
-    }
-}
-<QUOTE>\n {
+<QUOTE>"\"\"" { APPEND_CHAR('"'); }
+<QUOTE>. { APPEND_CHAR(yytext[0]); }
+/* <QUOTE>\n {
     BEGIN INITIAL;
     printf("Error: Unclosed String.");
-}
+} */
 <QUOTE>"\"" {
     BEGIN INITIAL;
     buffer[buffer_index] = '\0';
@@ -84,13 +93,16 @@ scientific {decimal}(E|e)[-+]?{decimal}
 
 <COMMENT>.  ;
 <COMMENT>"*/" BEGIN INITIAL; // The default state is <INITIAL> or 0
-<INITIAL>.  ECHO;
 <INITIAL>"/*" BEGIN COMMENT;
+<INITIAL>"//" BEGIN COMMENT;
+<INITIAL>.  ECHO;
 
 . {
     printf("Error at line %d: bad character \"%s\"\n", line_num, yytext);
     exit(-1);
 }
+
+[ \t\n] ;
 
 %%
 
