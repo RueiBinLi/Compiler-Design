@@ -24,7 +24,7 @@ static void listLiteral(const char *name, const char *literal);
 
 static char buffer[MAX_LINE_LEN];
 uint32_t buffer_index = 0;
-#define APPEND_CHAR(c) if (buffer_index < MAX_LINE_LEN) buffer[buffer_index++] = (c)
+#define APPEND_CHAR(c) if (buffer_index < MAX_LINE_LEN-1) buffer[buffer_index++] = (c)
 
 %}
 
