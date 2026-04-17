@@ -30,10 +30,14 @@ extern int yylex_destroy(void);
 %token SCIENTIFIC
 %token STRING_LITERAL
 
+// right precedence for assigment III
 %left AND OR NOT
 %left LT LET NT GET GT EQUAL
-%left '+' '-'
-%left '*' '/' '%'
+%left '-'
+%left '+'
+%left '/' '%'
+%left '*'
+%nonassoc UMINUS
 
 %%
 
@@ -135,9 +139,23 @@ expression:
         literal_constant
         | variable_reference
         | function_call
-        | binary_operation
-        | unary_operation
         | '(' expression ')'
+        /* Unary Operations */
+        | '-' expression %prec UMINUS
+        | NOT expression
+        | expression '+' expression
+        | expression '-' expression
+        | expression '*' expression
+        | expression '/' expression
+        | expression '%' expression
+        | expression AND expression
+        | expression OR expression
+        | expression LT expression
+        | expression LET expression
+        | expression NT expression
+        | expression GET expression
+        | expression GT expression
+        | expression EQUAL expression
         ;
 expression_list_brackets: /* empty */
             | expression_list_brackets '[' expression ']'
@@ -156,7 +174,6 @@ literal_constant:
             ;
 variable_reference: ID expression_list_brackets ;
 function_call: ID '(' optional_expression_list_comma ')' ;
-binary_operation: expression binary_operator expression ;
 unary_operation: unary_operator expression ;
 
 integer_literal: 
@@ -172,8 +189,12 @@ boolean_literal:
             KW_TRUE
             | KW_FALSE
             ;
-binary_operator: '+' | '-' | '*' | '/' | '%' | LT | LET | NT | GET | GT | EQUAL | AND | OR ;
 unary_operator: '-' | NOT ;
+additive: '+' | '-'
+MulDivMod: '*' | '/' | '%'
+logical: AND | OR
+relational: LT | LET | NT | GET | GT | EQUAL
+
 
 // identifiers
 identifier_list: /* empty */
