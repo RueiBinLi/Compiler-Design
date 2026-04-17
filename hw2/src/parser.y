@@ -34,8 +34,14 @@ extern int yylex_destroy(void);
 
 %%
 
-Program: ID ';' Declarations Functions compound_statement END ;
-ProgramName: ID
+Program: ID ';' Declarations_list Functions_list compound_statement END ;
+
+Declarations_list: /* empty */
+                | Declarations_list Declarations
+                ;
+Functions_list: /* empty */
+            | Functions_list Functions
+            ;
 
 // Functions
 Functions:
@@ -56,11 +62,36 @@ optional_argument_list: /* empty */
 function_declaration: function_header ';'
 function_definition: function_header compound_statement END;
 
-formal_argument: identifier_list ':' type
-scalar_type:
-
+// Declarations
 Declarations:
+            variable_declaration
+            | constant_declaration
+            ;
+variable_declaration: VAR identifier_list ':' type ';'
+constant_declaration:
+                    VAR identifier_list ':' optional_minus integer_literal ';'
+                    | VAR identifier_list ':' optional_minus real_literal ';'
+                    | VAR identifier_list ':' string_literal ';'
+                    | VAR identifier_list ':' boolean_literal ';'
+optional_minus: /* empty */
+            | '-'
+            ;
+
 compound_statement:
+
+formal_argument: identifier_list ':' type
+identifier_list: /* empty */
+            | ID optional_identifier_list
+            ;
+optional_identifier_list: /* empty */
+                    | optional_identifier_list ',' ID
+                    ;
+type:
+scalar_type:
+integer_literal:
+real_literal:
+string_literal:
+boolean_literal:
 
 %%
 
