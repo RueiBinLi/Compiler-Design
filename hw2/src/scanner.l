@@ -38,74 +38,74 @@ nonzero_float ({nonzero_integer}\.(0|[0-9]*[1-9]))|(0\.([0-9]*[1-9]))
 
 %%
     /* Delimiter */
-"," { listToken(","); }
-";" { listToken(";"); }
-":" { listToken(":"); }
-"(" { listToken("("); }
-")" { listToken(")"); }
-"[" { listToken("["); }
-"]" { listToken("]"); }
+"," { listToken(","); return ',';}
+";" { listToken(";"); return ';';}
+":" { listToken(":"); return ':';}
+"(" { listToken("("); return '(';}
+")" { listToken(")"); return ')';}
+"[" { listToken("["); return '[';}
+"]" { listToken("]"); return ']';}
 
     /* Operator */
-"+"   { listToken("+"); }
-"-"   { listToken("-"); }
-"*"   { listToken("*"); }
-"/"   { listToken("/"); }
-"mod" { listToken("mod"); }
-":="  { listToken(":="); }
-"<"   { listToken("<"); }
-"<="  { listToken("<="); }
-"<>"  { listToken("<>"); }
-">="  { listToken(">="); }
-">"   { listToken(">"); }
-"="   { listToken("="); }
-"and" { listToken("and"); }
-"or"  { listToken("or"); }
-"not" { listToken("not"); }
+"+"   { listToken("+"); return '+';}
+"-"   { listToken("-"); return '-';}
+"*"   { listToken("*"); return '*';}
+"/"   { listToken("/"); return '/';}
+"mod" { listToken("mod"); return '%';}
+":="  { listToken(":="); return ASSIGN;}
+"<"   { listToken("<"); return LT;}
+"<="  { listToken("<="); return LET;}
+"<>"  { listToken("<>"); return NT;}
+">="  { listToken(">="); return GET;}
+">"   { listToken(">"); return GT;}
+"="   { listToken("="); return EQUAL;}
+"and" { listToken("and"); return AND;}
+"or"  { listToken("or"); return OR;}
+"not" { listToken("not"); return NOT;}
 
     /* Reserved Word */
-"var"     { listToken("KWvar"); }
-"array"   { listToken("KWarray"); }
-"of"      { listToken("KWof"); }
-"boolean" { listToken("KWboolean"); }
-"integer" { listToken("KWinteger"); }
-"real"    { listToken("KWreal"); }
-"string"  { listToken("KWstring"); }
+"var"     { listToken("KWvar"); return VAR;}
+"array"   { listToken("KWarray"); return ARRAY;}
+"of"      { listToken("KWof"); return OF;}
+"boolean" { listToken("KWboolean"); return BOOL;}
+"integer" { listToken("KWinteger"); return INT;}
+"real"    { listToken("KWreal"); return REAL;}
+"string"  { listToken("KWstring"); return STRING;}
 
-"true"    { listToken("KWtrue"); }
-"false"   { listToken("KWfalse"); }
+"true"    { listToken("KWtrue"); return RIGHT;}
+"false"   { listToken("KWfalse"); return WRONG;}
 
-"def"     { listToken("KWdef"); }
-"return"  { listToken("KWreturn"); }
+"def"     { listToken("KWdef"); return DEF;}
+"return"  { listToken("KWreturn"); return RETURN;}
 
-"begin"   { listToken("KWbegin"); }
-"end"     { listToken("KWend"); }
+"begin"   { listToken("KWbegin"); return BEGIN;}
+"end"     { listToken("KWend"); return END;}
 
-"while"   { listToken("KWwhile"); }
-"do"      { listToken("KWdo"); }
+"while"   { listToken("KWwhile"); return WHILE;}
+"do"      { listToken("KWdo"); return DO;}
 
-"if"      { listToken("KWif"); }
-"then"    { listToken("KWthen"); }
-"else"    { listToken("KWelse"); }
+"if"      { listToken("KWif"); return IF;}
+"then"    { listToken("KWthen"); return THEN;}
+"else"    { listToken("KWelse"); return ELSE;}
 
-"for"     { listToken("KWfor"); }
-"to"      { listToken("KWto"); }
+"for"     { listToken("KWfor"); return FOR;}
+"to"      { listToken("KWto"); return TO;}
 
-"print"   { listToken("KWprint"); }
-"read"    { listToken("KWread"); }
+"print"   { listToken("KWprint"); return PRINT;}
+"read"    { listToken("KWread"); return READ;}
 
     /* Identifier */
-[a-zA-Z][a-zA-Z0-9]* { listLiteral("id", yytext); }
+[a-zA-Z][a-zA-Z0-9]* { listLiteral("id", yytext); return ID;}
 
     /* Integer (decimal/octal) */
-{integer} { listLiteral("integer", yytext); }
-0[0-7]+   { listLiteral("oct_integer", yytext); }
+{integer} { listLiteral("integer", yytext); return INTEGER;}
+0[0-7]+   { listLiteral("oct_integer", yytext); return OCT_INTEGER;}
 
     /* Floating-Point */
-{float} { listLiteral("float", yytext); }
+{float} { listLiteral("float", yytext); return FLOAT;}
 
     /* Scientific Notation [Ee][+-]?[0-9]+ */
-({nonzero_integer}|{nonzero_float})[Ee][+-]?({integer}) { listLiteral("scientific", yytext); }
+({nonzero_integer}|{nonzero_float})[Ee][+-]?({integer}) { listLiteral("scientific", yytext); return SCIENTIFIC;}
 
     /* String */
 \"([^"\n]|\"\")*\" {
