@@ -45,13 +45,15 @@ Program: ID ';' Declarations_list Functions_list compound_statement KW_END ;
 
 // Functions
 Functions:
-        function_header
-        | function_declaration
+        function_declaration
         | function_definition
         ;
 Functions_list: /* empty */
             | Functions_list Functions
             ;
+function_declaration: function_header ';'
+function_definition: function_header compound_statement KW_END ;
+
 function_header: 
         ID '(' argument_list ')' ':' scalar_type 
         | ID '(' argument_list ')'
@@ -62,8 +64,6 @@ argument_list: /* empty */
 optional_argument_list: /* empty */
                     | optional_argument_list ';' formal_argument
                     ;
-function_declaration: function_header ';'
-function_definition: function_header compound_statement KW_END ;
 
 formal_argument: identifier_list ':' type ;
 
@@ -174,7 +174,6 @@ literal_constant:
             ;
 variable_reference: ID expression_list_brackets ;
 function_call: ID '(' optional_expression_list_comma ')' ;
-unary_operation: unary_operator expression ;
 
 integer_literal: 
             OCT_INTEGER
@@ -189,17 +188,10 @@ boolean_literal:
             KW_TRUE
             | KW_FALSE
             ;
-unary_operator: '-' | NOT ;
-additive: '+' | '-'
-MulDivMod: '*' | '/' | '%'
-logical: AND | OR
-relational: LT | LET | NT | GET | GT | EQUAL
 
 
 // identifiers
-identifier_list: /* empty */
-            | ID optional_identifier_list
-            ;
+identifier_list: ID optional_identifier_list ;
 optional_identifier_list: /* empty */
                     | optional_identifier_list ',' ID
                     ;
