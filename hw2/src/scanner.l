@@ -64,35 +64,35 @@ nonzero_float ({nonzero_integer}\.(0|[0-9]*[1-9]))|(0\.([0-9]*[1-9]))
 "not" { listToken("not"); return NOT;}
 
     /* Reserved Word */
-"var"     { listToken("KWvar"); return VAR;}
-"array"   { listToken("KWarray"); return ARRAY;}
-"of"      { listToken("KWof"); return OF;}
-"boolean" { listToken("KWboolean"); return BOOL;}
-"integer" { listToken("KWinteger"); return INT;}
-"real"    { listToken("KWreal"); return REAL;}
-"string"  { listToken("KWstring"); return STRING;}
+"var"     { listToken("KWvar"); return KW_VAR;}
+"array"   { listToken("KWarray"); return KW_ARRAY;}
+"of"      { listToken("KWof"); return KW_OF;}
+"boolean" { listToken("KWboolean"); return KW_BOOL;}
+"integer" { listToken("KWinteger"); return KW_INT;}
+"real"    { listToken("KWreal"); return KW_REAL;}
+"string"  { listToken("KWstring"); return KW_STRING;}
 
-"true"    { listToken("KWtrue"); return RIGHT;}
-"false"   { listToken("KWfalse"); return WRONG;}
+"true"    { listToken("KWtrue"); return KW_TRUE;}
+"false"   { listToken("KWfalse"); return KW_FALSE;}
 
-"def"     { listToken("KWdef"); return DEF;}
-"return"  { listToken("KWreturn"); return RETURN;}
+"def"     { listToken("KWdef"); return KW_DEF;}
+"return"  { listToken("KWreturn"); return KW_RETURN;}
 
-"begin"   { listToken("KWbegin"); return BEGIN;}
-"end"     { listToken("KWend"); return END;}
+"begin"   { listToken("KWbegin"); return KW_BEGIN;}
+"end"     { listToken("KWend"); return KW_END;}
 
-"while"   { listToken("KWwhile"); return WHILE;}
-"do"      { listToken("KWdo"); return DO;}
+"while"   { listToken("KWwhile"); return KW_WHILE;}
+"do"      { listToken("KWdo"); return KW_DO;}
 
-"if"      { listToken("KWif"); return IF;}
-"then"    { listToken("KWthen"); return THEN;}
-"else"    { listToken("KWelse"); return ELSE;}
+"if"      { listToken("KWif"); return KW_IF;}
+"then"    { listToken("KWthen"); return KW_THEN;}
+"else"    { listToken("KWelse"); return KW_ELSE;}
 
-"for"     { listToken("KWfor"); return FOR;}
-"to"      { listToken("KWto"); return TO;}
+"for"     { listToken("KWfor"); return KW_FOR;}
+"to"      { listToken("KWto"); return KW_TO;}
 
-"print"   { listToken("KWprint"); return PRINT;}
-"read"    { listToken("KWread"); return READ;}
+"print"   { listToken("KWprint"); return KW_PRINT;}
+"read"    { listToken("KWread"); return KW_READ;}
 
     /* Identifier */
 [a-zA-Z][a-zA-Z0-9]* { listLiteral("id", yytext); return ID;}
