@@ -16,14 +16,14 @@ extern int yylex_destroy(void);
 %token ',' ';' ':' '(' ')' '[' ']'
 %token '+' '-' '*' '/' '%'
 %token ASSIGN LT LFT NT GET GT EQUAL AND OR NOT
-%token VAR ARRAY OF BOOL INT REAL STRING
-%token RIGHT WRONG
-%token DEF return
-%token BEGIN END
-%token WHILE DO
-%token IF THEN ELSE
-%token FOR TO
-%token PRINT READ
+%token KW_VAR KW_ARRAY KW_OF KW_BOOL KW_INT KW_REAL KW_STRING
+%token KW_TRUE KW_FALSE
+%token KW_DEF KW_RETURN
+%token KW_BEGIN KW_END
+%token KW_WHILE KW_DO
+%token KW_IF KW_THEN KW_ELSE
+%token KW_FOR KW_TO
+%token KW_PRINT KW_READ
 %token ID
 %token INTEGER OCT_INTEGER
 %token FLOAT
@@ -34,14 +34,7 @@ extern int yylex_destroy(void);
 
 %%
 
-Program: ID ';' Declarations_list Functions_list compound_statement END ;
-
-Declarations_list: /* empty */
-                | Declarations_list Declarations
-                ;
-Functions_list: /* empty */
-            | Functions_list Functions
-            ;
+Program: ID ';' Declarations_list Functions_list compound_statement KW_END ;
 
 // Functions
 Functions:
@@ -49,6 +42,9 @@ Functions:
         | function_declaration
         | function_definition
         ;
+Functions_list: /* empty */
+            | Functions_list Functions
+            ;
 function_header: 
         ID '(' argument_list ')' ':' scalar_type 
         | ID '(' argument_list ')'
@@ -60,35 +56,89 @@ optional_argument_list: /* empty */
                     | optional_argument_list ';' formal_argument
                     ;
 function_declaration: function_header ';'
-function_definition: function_header compound_statement END;
+function_definition: function_header compound_statement KW_END ;
+
+formal_argument: identifier_list ':' type ;
 
 // Declarations
 Declarations:
             variable_declaration
             | constant_declaration
             ;
-variable_declaration: VAR identifier_list ':' type ';'
+Declarations_list: /* empty */
+    | Declarations_list Declarations
+    ;
+variable_declaration: KW_VAR identifier_list ':' type ';' ;
 constant_declaration:
-                    VAR identifier_list ':' optional_minus integer_literal ';'
-                    | VAR identifier_list ':' optional_minus real_literal ';'
-                    | VAR identifier_list ':' string_literal ';'
-                    | VAR identifier_list ':' boolean_literal ';'
+                    KW_VAR identifier_list ':' optional_minus integer_literal ';'
+                    | KW_VAR identifier_list ':' optional_minus real_literal ';'
+                    | KW_VAR identifier_list ':' string_literal ';'
+                    | KW_VAR identifier_list ':' boolean_literal ';'
+                    ;
 optional_minus: /* empty */
             | '-'
             ;
 
-compound_statement:
+// Types
+type:
+    scalar_type
+    | array_type
+    ;
+scalar_type:
+            KW_INT
+            | KW_REAL
+            | KW_STRING
+            | KW_BOOL
+            ;
+array_type: KW_ARRAY integer_literal KW_OF type ;
 
-formal_argument: identifier_list ':' type
+// Statements
+Statement:
+        simple_statement
+        | conditional_statement
+        | function_call_statement
+        | loop_statement
+        | return_statement
+        | compound_statement
+        ;
+Statements_list: /* empty */
+                | Statements_list Statement
+                ;
+simple_statement: 
+            assignment
+            | print_statement
+            | read_statement
+            ;
+conditional_statement: 
+                KW_IF expression KW_THEN compound_statement KW_ELSE compound_statement KW_END KW_IF
+                | KW_IF expression KW_THEN compound_statement KW_END KW_IF
+                ;
+function_call_statement: function_call ';' ;
+loop_statement: 
+            while_statement
+            | for_statement
+            ;
+return_statement: KW_RETURN expression ';' ;
+compound_statement: KW_BEGIN Declarations_list Statements_list KW_END ;
+
+assignment: variable_reference ASSIGN expression ;
+print_statement: KW_PRINT expression ;
+read_statement: KW_READ variable_reference ;
+while_statement: KW_WHILE expression KW_DO compound_statement KW_END KW_DO ;
+for_statement: KW_FOR ID ASSIGN integer_literal KW_TO integer_literal KW_DO compound_statement KW_END KW_DO ;
+
+// Expressions
+expression: 
+
+// identifiers
 identifier_list: /* empty */
             | ID optional_identifier_list
             ;
 optional_identifier_list: /* empty */
                     | optional_identifier_list ',' ID
                     ;
-type:
-scalar_type:
-integer_literal:
+
+integer_literal: 
 real_literal:
 string_literal:
 boolean_literal:
