@@ -143,6 +143,7 @@ expression:
         /* Unary Operations */
         | '-' expression %prec UMINUS
         | NOT expression
+        /* Binary Operations */
         | expression '+' expression
         | expression '-' expression
         | expression '*' expression
