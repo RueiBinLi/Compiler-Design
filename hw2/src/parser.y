@@ -189,7 +189,6 @@ boolean_literal:
             | KW_FALSE
             ;
 
-
 // identifiers
 identifier_list: ID optional_identifier_list ;
 optional_identifier_list: /* empty */
