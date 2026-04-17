@@ -121,9 +121,9 @@ loop_statement:
 return_statement: KW_RETURN expression ';' ;
 compound_statement: KW_BEGIN Declarations_list Statements_list KW_END ;
 
-assignment: variable_reference ASSIGN expression ;
-print_statement: KW_PRINT expression ;
-read_statement: KW_READ variable_reference ;
+assignment: variable_reference ASSIGN expression ';' ;
+print_statement: KW_PRINT expression ';' ;
+read_statement: KW_READ variable_reference ';' ;
 while_statement: KW_WHILE expression KW_DO compound_statement KW_END KW_DO ;
 for_statement: KW_FOR ID ASSIGN integer_literal KW_TO integer_literal KW_DO compound_statement KW_END KW_DO ;
 
