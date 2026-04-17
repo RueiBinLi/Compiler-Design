@@ -130,6 +130,7 @@ nonzero_float ({nonzero_integer}\.(0|[0-9]*[1-9]))|(0\.([0-9]*[1-9]))
     }
     *str_ptr = '\0';
     listLiteral("string", string_literal);
+    return STRING_LITERAL
 }
 
     /* Whitespace and Newline */
