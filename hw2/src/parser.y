@@ -15,7 +15,7 @@ extern int yylex_destroy(void);
 
 %token ',' ';' ':' '(' ')' '[' ']'
 %token '+' '-' '*' '/' '%'
-%token ASSIGN LT LFT NT GET GT EQUAL AND OR NOT
+%token ASSIGN LT LET NT GET GT EQUAL AND OR NOT
 %token KW_VAR KW_ARRAY KW_OF KW_BOOL KW_INT KW_REAL KW_STRING
 %token KW_TRUE KW_FALSE
 %token KW_DEF KW_RETURN
@@ -28,7 +28,10 @@ extern int yylex_destroy(void);
 %token INTEGER OCT_INTEGER
 %token FLOAT
 %token SCIENTIFIC
+%token STRING_LITERAL
 
+%left AND OR NOT
+%left LT LET NT GET GT EQUAL
 %left '+' '-'
 %left '*' '/' '%'
 
@@ -129,6 +132,48 @@ for_statement: KW_FOR ID ASSIGN integer_literal KW_TO integer_literal KW_DO comp
 
 // Expressions
 expression: 
+        literal_constant
+        | variable_reference
+        | function_call
+        | binary_operation
+        | unary_operation
+        | '(' expression ')'
+        ;
+expression_list_brackets: /* empty */
+            | expression_list_brackets '[' expression ']'
+            ;
+expression_list_comma: /* empty */
+            | expression_list_comma ',' expression
+            ;
+optional_expression_list_comma: /* empty */
+            | expression expression_list_comma
+            ;
+literal_constant:
+            integer_literal
+            | real_literal
+            | string_literal
+            | boolean_literal
+            ;
+variable_reference: ID expression_list_brackets ;
+function_call: ID '(' optional_expression_list_comma ')' ;
+binary_operation: expression binary_operator expression ;
+unary_operation: unary_operator expression ;
+
+integer_literal: 
+            OCT_INTEGER
+            | INTEGER
+            ;
+real_literal:
+            FLOAT
+            | SCIENTIFIC
+            ;
+string_literal: STRING_LITERAL ;
+boolean_literal:
+            KW_TRUE
+            | KW_FALSE
+            ;
+binary_operator: '+' | '-' | '*' | '/' | '%' | LT | LET | NT | GET | GT | EQUAL | AND | OR ;
+unary_operator: '-' | NOT ;
 
 // identifiers
 identifier_list: /* empty */
@@ -137,11 +182,6 @@ identifier_list: /* empty */
 optional_identifier_list: /* empty */
                     | optional_identifier_list ',' ID
                     ;
-
-integer_literal: 
-real_literal:
-string_literal:
-boolean_literal:
 
 %%
 
