@@ -13,11 +13,54 @@ static void yyerror(const char *msg);
 extern int yylex_destroy(void);
 %}
 
+%token ',' ';' ':' '(' ')' '[' ']'
+%token '+' '-' '*' '/' '%'
+%token ASSIGN LT LFT NT GET GT EQUAL AND OR NOT
+%token VAR ARRAY OF BOOL INT REAL STRING
+%token RIGHT WRONG
+%token DEF return
+%token BEGIN END
+%token WHILE DO
+%token IF THEN ELSE
+%token FOR TO
+%token PRINT READ
 %token ID
+%token INTEGER OCT_INTEGER
+%token FLOAT
+%token SCIENTIFIC
+
+%left '+' '-'
+%left '*' '/' '%'
 
 %%
 
+Program: ID ';' Declarations Functions compound_statement END ;
 ProgramName: ID
+
+// Functions
+Functions:
+        function_header
+        | function_declaration
+        | function_definition
+        ;
+function_header: 
+        ID '(' argument_list ')' ':' scalar_type 
+        | ID '(' argument_list ')'
+        ;
+argument_list: /* empty */
+            | formal_argument optional_argument_list
+            ;
+optional_argument_list: /* empty */
+                    | optional_argument_list ';' formal_argument
+                    ;
+function_declaration: function_header ';'
+function_definition: function_header compound_statement END;
+
+formal_argument: identifier_list ':' type
+scalar_type:
+
+Declarations:
+compound_statement:
 
 %%
 
