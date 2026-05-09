@@ -88,11 +88,11 @@ extern int yylex_destroy(void);
     std::vector<AstNode*> *stmt_list_ptr;
 };
 
-%type <node> ProgramUnit
+%type <node> ProgramUnit Statement Simple Expression
 %type <identifier> ProgramName ID FunctionName
 %type <decl_list_ptr> DeclarationList Declarations FormalArgs FormalArgList
 %type <function_list_ptr> FunctionList Functions
-%type <compound_stmt_ptr> CompoundStatement Statement
+%type <compound_stmt_ptr> CompoundStatement
 
 %type <id_list_ptr> IdList
 %type <decl_ptr> Declaration FormalArg
@@ -450,7 +450,7 @@ Statement:
     }
     |
     Simple {
-        $$ = nullptr;
+        $$ = $1;
     }
     |
     Condition {
@@ -486,7 +486,9 @@ CompoundStatement:
 Simple:
     VariableReference ASSIGN Expression SEMICOLON
     |
-    PRINT Expression SEMICOLON
+    PRINT Expression SEMICOLON {
+        $$ = new PrintNode(@1.first_line, @1.first_column, $2);
+    }
     |
     READ VariableReference SEMICOLON
 ;
