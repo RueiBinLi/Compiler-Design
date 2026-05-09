@@ -18,6 +18,7 @@
 #include "AST/return.hpp"
 #include "AST/variable.hpp"
 #include "AST/while.hpp"
+#include "AST/AstDumper.hpp"
 
 #include <cstdint>
 #include <cstdio>
@@ -49,7 +50,15 @@ extern int yylex_destroy(void);
 %define api.token.prefix {TOK_}
 
 %code requires {
+    #include <vector>
+    #include <string>
+
     class AstNode;
+    class DeclNode;
+    class FunctionNode;
+    class CompoundStatementNode;
+    class VariableNode;
+    class ConstantValueNode;
 }
 
     /* For yylval */
@@ -58,9 +67,32 @@ extern int yylex_destroy(void);
     char *identifier;
 
     AstNode *node;
+    std::vector<DeclNode*> *decl_list_ptr;
+    std::vector<FunctionNode*> *function_list_ptr;
+    CompoundStatementNode *compound_stmt_ptr;
+
+    std::vector<char*> *id_list_ptr;
+    DeclNode *decl_ptr;
+    char *type_ptr;
+    
+    char *neg_or_not_ptr;
+    ConstantValueNode *literal_const_ptr;
 };
 
 %type <identifier> ProgramName ID
+%type <decl_list_ptr> DeclarationList
+%type <function_list_ptr> FunctionList
+%type <compound_stmt_ptr> CompoundStatement
+
+%type <decl_list_ptr> Declarations
+%type <function_list_ptr> Functions
+
+%type <id_list_ptr> IdList
+%type <decl_ptr> Declaration 
+%type <type_ptr> Type ScalarType ArrType ArrDecl
+
+%type <neg_or_not_ptr> NegOrNot
+%type <literal_const_ptr> LiteralConstant StringAndBoolean
 
     /* Follow the order in scanner.l */
 
@@ -89,9 +121,10 @@ extern int yylex_destroy(void);
 %token ID
 
     /* Literal */
-%token INT_LITERAL
-%token REAL_LITERAL
-%token STRING_LITERAL
+// %token INT_LITERAL
+// %token REAL_LITERAL
+// %token STRING_LITERAL
+%token <identifier> INT_LITERAL REAL_LITERAL STRING_LITERAL
 
 %%
 
@@ -108,36 +141,54 @@ Program:
     /* End of ProgramBody */
     END {
         root = new ProgramNode(@1.first_line, @1.first_column,
-                               $1);
+                               $1, "void", $3, $4, $5);
 
         free($1);
     }
 ;
 
 ProgramName:
-    ID
+    ID {
+        $$ = $1;
+    }
 ;
 
 DeclarationList:
-    Epsilon
+    Epsilon {
+        $$ = nullptr;
+    }
     |
-    Declarations
+    Declarations {
+        $$ = $1;
+    }
 ;
 
 Declarations:
-    Declaration
+    Declaration {
+        $$ = new std::vector<DeclNode*>();
+        $$->push_back($1);
+    }
     |
-    Declarations Declaration
+    Declarations Declaration {
+        $$ = $1;
+        $$->push_back($2);
+    }
 ;
 
 FunctionList:
-    Epsilon
+    Epsilon {
+        $$ = nullptr;
+    }
     |
-    Functions
+    Functions {
+        $$ = $1;
+    }
 ;
 
 Functions:
-    Function
+    Function {
+        
+    }
     |
     Functions Function
 ;
@@ -179,9 +230,15 @@ FormalArg:
 ;
 
 IdList:
-    ID
+    ID {
+        $$ = new std::vector<char*>();
+        $$->push_back($1);
+    }
     |
-    IdList COMMA ID
+    IdList COMMA ID {
+        $$ = $1;
+        $$->push_back($3);
+    }
 ;
 
 ReturnType:
@@ -195,57 +252,136 @@ ReturnType:
                                    */
 
 Declaration:
-    VAR IdList COLON Type SEMICOLON
+    VAR IdList COLON Type SEMICOLON {
+        auto *var_nodes = new std::vector<VariableNode*>(); // There are 1 or more id to be assigned to same type
+
+        for (auto *id : *$2) {
+            var_nodes->push_back(new VariableNode(@1.first_line, @1.first_column,
+                                                  id, $4, nullptr));
+        }
+
+        $$ = new DeclNode(@1.first_line, @1.first_column, var_nodes);
+        delete $2;
+    }
     |
-    VAR IdList COLON LiteralConstant SEMICOLON
+    VAR IdList COLON LiteralConstant SEMICOLON {
+        auto *var_nodes = new std::vector<VariableNode*>(); // There are 1 or more id to be assigned to same variable
+
+        for (auto *id : *$2) {
+            var_nodes->push_back(new VariableNode(@1.first_line, @1.first_column,
+                                                  id, $4->getConstTypeCString(), $4));
+        }
+
+        $$ = new DeclNode(@1.first_line, @1.first_column, var_nodes);
+        delete $2;
+    }  
 ;
 
 Type:
-    ScalarType
+    ScalarType {
+        $$ = $1;
+    }
     |
-    ArrType
+    ArrType {
+        $$ = $1;
+    }
 ;
 
 ScalarType:
-    INTEGER
+    INTEGER {
+        $$ = strdup("integer");
+    }
     |
-    REAL
+    REAL {
+        $$ = strdup("real");
+    }
     |
-    STRING
+    STRING {
+        $$ = strdup("string");
+    }
     |
-    BOOLEAN
+    BOOLEAN {
+        $$ = strdup("boolean");
+    }
 ;
 
 ArrType:
-    ArrDecl ScalarType
+    ArrDecl ScalarType {
+        std::string dim = std::string($2) + " " + std::string($1);
+        $$ = strdup(dim.c_str());
+
+        free($1);
+        free($2);
+    }
 ;
 
 ArrDecl:
-    ARRAY INT_LITERAL OF
+    ARRAY INT_LITERAL OF {
+        std::string dim = '[' + std::string($2) + ']';
+        $$ = strdup(dim.c_str());
+
+        free($2);
+    }
     |
-    ArrDecl ARRAY INT_LITERAL OF
+    ArrDecl ARRAY INT_LITERAL OF {
+        std::string dim = std::string($1) + '[' + std::string($3) + ']';
+        $$ = strdup(dim.c_str());
+
+        free($1);
+        free($3);
+    }
 ;
 
 LiteralConstant:
-    NegOrNot INT_LITERAL
+    NegOrNot INT_LITERAL {
+        std::string val = std::string($1) + std::string($2);
+        $$ = new ConstantValueNode(@2.first_line, @2.first_column, val.c_str(), "integer");
+
+        free($1);
+        free($2);
+    }
     |
-    NegOrNot REAL_LITERAL
+    NegOrNot REAL_LITERAL {
+        std::string val = std::string($1) + std::string($2);
+
+        double real_val = std::stod(val);
+        char buffer[64];
+
+        snprintf(buffer, sizeof(buffer), "%f", real_val);
+
+        $$ = new ConstantValueNode(@2.first_line, @2.first_column, buffer, "real");
+
+        free($1);
+        free($2);
+    }
     |
-    StringAndBoolean
+    StringAndBoolean {
+        $$ = $1;
+    }
 ;
 
 NegOrNot:
-    Epsilon
+    Epsilon {
+        $$ = strdup("");
+    }
     |
-    MINUS
+    MINUS {
+        $$ = strdup("-");
+    }
 ;
 
 StringAndBoolean:
-    STRING_LITERAL
+    STRING_LITERAL {
+        $$ = new ConstantValueNode(@1.first_line, @1.first_column, $1, "string");
+    }
     |
-    TRUE
+    TRUE {
+        $$ = new ConstantValueNode(@1.first_line, @1.first_column, "true", "boolean");
+    }
     |
-    FALSE
+    FALSE {
+        $$ = new ConstantValueNode(@1.first_line, @1.first_column, "false", "boolean");
+    }
 ;
 
 IntegerAndReal:
@@ -278,7 +414,9 @@ CompoundStatement:
     BEGIN
     DeclarationList
     StatementList
-    END
+    END {
+        $$ = new CompoundStatementNode(@1.first_line, @1.first_column);
+    }
 ;
 
 Simple:
@@ -446,7 +584,8 @@ int main(int argc, const char *argv[]) {
     yyparse();
 
     if (argc >= 3 && strcmp(argv[2], "--dump-ast") == 0) {
-        root->print();
+        AstDumper ast_dumper;
+        root->accept(ast_dumper);
     }
 
     printf("\n"
