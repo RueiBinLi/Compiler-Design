@@ -25,6 +25,8 @@ class DeclNode : public AstNode {
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
 
+    const std::vector<VariableNode*> &getVariables() const { return var_node; }
+
   private:
     // TODO: variables
     std::vector<VariableNode*> var_node;

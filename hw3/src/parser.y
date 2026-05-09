@@ -83,22 +83,23 @@ extern int yylex_destroy(void);
     
     char *neg_or_not_ptr;
     ConstantValueNode *literal_const_ptr;
+
+    FunctionNode *function_ptr;
 };
 
-%type <identifier> ProgramName ID
-%type <decl_list_ptr> DeclarationList
-%type <function_list_ptr> FunctionList
+%type <identifier> ProgramName ID FunctionName
+%type <decl_list_ptr> DeclarationList Declarations FormalArgs FormalArgList
+%type <function_list_ptr> FunctionList Functions
 %type <compound_stmt_ptr> CompoundStatement
 
-%type <decl_list_ptr> Declarations
-%type <function_list_ptr> Functions
-
 %type <id_list_ptr> IdList
-%type <decl_ptr> Declaration 
-%type <type_ptr> Type ScalarType ArrType ArrDecl
+%type <decl_ptr> Declaration FormalArg
+%type <type_ptr> Type ScalarType ArrType ArrDecl ReturnType
 
 %type <neg_or_not_ptr> NegOrNot
 %type <literal_const_ptr> LiteralConstant StringAndBoolean
+
+%type <function_ptr> FunctionDeclaration FunctionDefinition Function
 
     /* Follow the order in scanner.l */
 
@@ -193,46 +194,82 @@ FunctionList:
 
 Functions:
     Function {
-        
+        $$ = new std::vector<FunctionNode*>();
+        $$->push_back($1);
     }
     |
-    Functions Function
+    Functions Function {
+        $$ = $1;
+        $$->push_back($2);
+    }
 ;
 
 Function:
-    FunctionDeclaration
+    FunctionDeclaration {
+        $$ = $1;
+    }
     |
-    FunctionDefinition
+    FunctionDefinition {
+        $$ = $1;
+    }
 ;
 
 FunctionDeclaration:
-    FunctionName L_PARENTHESIS FormalArgList R_PARENTHESIS ReturnType SEMICOLON
+    FunctionName L_PARENTHESIS FormalArgList R_PARENTHESIS ReturnType SEMICOLON {
+       $$ = new FunctionNode(@1.first_line, @1.first_column,
+                             $1, $3, $5, nullptr);
+    }
 ;
 
 FunctionDefinition:
     FunctionName L_PARENTHESIS FormalArgList R_PARENTHESIS ReturnType
     CompoundStatement
-    END
+    END {
+        $$ = new FunctionNode(@1.first_line, @1.first_column,
+                              $1, $3, $5, $6);
+    }
 ;
 
 FunctionName:
-    ID
+    ID {
+        $$ = $1;
+    }
 ;
 
 FormalArgList:
-    Epsilon
+    Epsilon {
+        $$ = nullptr;
+    }
     |
-    FormalArgs
+    FormalArgs {
+        $$ = $1;
+    }
 ;
 
 FormalArgs:
-    FormalArg
+    FormalArg {
+        $$ = new std::vector<DeclNode*>();
+        $$->push_back($1);
+    }
     |
-    FormalArgs SEMICOLON FormalArg
+    FormalArgs SEMICOLON FormalArg {
+        $$ = $1;
+        $$->push_back($3);
+    }
 ;
 
 FormalArg:
-    IdList COLON Type
+    IdList COLON Type {
+        auto *var_nodes = new std::vector<VariableNode*>();
+
+        for (const auto &info : *$1) {
+            var_nodes->push_back(new VariableNode(info.line, info.col,
+                                                  info.id, $3, nullptr));
+        }
+
+        $$ = new DeclNode(@1.first_line, @1.first_column, var_nodes);
+        delete $1;
+    }
 ;
 
 IdList:
@@ -248,9 +285,13 @@ IdList:
 ;
 
 ReturnType:
-    COLON ScalarType
+    COLON ScalarType {
+        $$ = $2;
+    }
     |
-    Epsilon
+    Epsilon {
+        $$ = strdup("void");
+    }
 ;
 
     /*

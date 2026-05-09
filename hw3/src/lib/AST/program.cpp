@@ -63,5 +63,7 @@ void ProgramNode::visitChildNodes(AstNodeVisitor &p_visitor) { // visitor patter
         }
     }
 
-    m_body->accept(p_visitor);
+    if (m_body != nullptr) {
+        m_body->accept(p_visitor);
+    }
 }

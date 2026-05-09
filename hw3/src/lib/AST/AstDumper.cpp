@@ -76,9 +76,10 @@ void AstDumper::visit(FunctionNode &p_function) {
     printIndent();
 
     // TODO: name, prototype string
-    std::printf("function declaration <line: %u, col: %u> %s %s\n",
+    std::printf("function declaration <line: %u, col: %u> %s %s %s\n",
                 p_function.getLocation().line, p_function.getLocation().col,
-                "TODO", "TODO");
+                p_function.getNameCString(), p_function.getReturnTypeCString(),
+                p_function.getPrototypeCString());
 
     m_indenter.increaseLevel();
     p_function.visitChildNodes(*this);
