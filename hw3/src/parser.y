@@ -85,12 +85,14 @@ extern int yylex_destroy(void);
     ConstantValueNode *literal_const_ptr;
 
     FunctionNode *function_ptr;
+    std::vector<AstNode*> *stmt_list_ptr;
 };
 
+%type <node> ProgramUnit
 %type <identifier> ProgramName ID FunctionName
 %type <decl_list_ptr> DeclarationList Declarations FormalArgs FormalArgList
 %type <function_list_ptr> FunctionList Functions
-%type <compound_stmt_ptr> CompoundStatement
+%type <compound_stmt_ptr> CompoundStatement Statement
 
 %type <id_list_ptr> IdList
 %type <decl_ptr> Declaration FormalArg
@@ -100,6 +102,8 @@ extern int yylex_destroy(void);
 %type <literal_const_ptr> LiteralConstant StringAndBoolean
 
 %type <function_ptr> FunctionDeclaration FunctionDefinition Function
+
+%type <stmt_list_ptr> StatementList Statements
 
     /* Follow the order in scanner.l */
 
@@ -139,7 +143,6 @@ ProgramUnit:
     Program
     |
     Function
-;
 
 Program:
     ProgramName SEMICOLON
@@ -442,19 +445,33 @@ IntegerAndReal:
                   */
 
 Statement:
-    CompoundStatement
+    CompoundStatement {
+        $$ = $1;
+    }
     |
-    Simple
+    Simple {
+        $$ = nullptr;
+    }
     |
-    Condition
+    Condition {
+        $$ = nullptr;
+    }
     |
-    While
+    While {
+        $$ = nullptr;
+    }
     |
-    For
+    For {
+        $$ = nullptr;
+    }
     |
-    Return
+    Return {
+        $$ = nullptr;
+    }
     |
-    FunctionCall
+    FunctionCall {
+        $$ = nullptr;
+    }
 ;
 
 CompoundStatement:
@@ -462,7 +479,7 @@ CompoundStatement:
     DeclarationList
     StatementList
     END {
-        $$ = new CompoundStatementNode(@1.first_line, @1.first_column);
+        $$ = new CompoundStatementNode(@1.first_line, @1.first_column, $2, $3);
     }
 ;
 
@@ -541,15 +558,25 @@ Expressions:
 ;
 
 StatementList:
-    Epsilon
+    Epsilon {
+        $$ = nullptr;
+    }
     |
-    Statements
+    Statements {
+        $$ = $1;
+    }
 ;
 
 Statements:
-    Statement
+    Statement {
+        $$ = new std::vector<AstNode*>();
+        $$->push_back($1);
+    }
     |
-    Statements Statement
+    Statements Statement {
+        $$ = $1;
+        $$->push_back($2);
+    }
 ;
 
 Expression:
