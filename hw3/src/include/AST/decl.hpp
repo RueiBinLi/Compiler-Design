@@ -2,12 +2,18 @@
 #define __AST_DECL_NODE_H
 
 #include "AST/ast.hpp"
+#include "visitor/AstNodeVisitor.hpp"
+
+#include <vector>
+
+class VariableNode;
 
 class DeclNode : public AstNode {
   public:
     // variable declaration
-    DeclNode(const uint32_t line, const uint32_t col
-             /* TODO: identifiers, type */);
+    DeclNode(const uint32_t line, const uint32_t col,
+             /* TODO: identifiers, type */
+             std::vector<VariableNode*> *p_variables);
 
     // constant variable declaration
     //DeclNode(const uint32_t, const uint32_t col
@@ -15,10 +21,13 @@ class DeclNode : public AstNode {
 
     ~DeclNode() = default;
 
-    void print() override;
+    // void print() override;
+    void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
+    void visitChildNodes(AstNodeVisitor &p_visitor) override;
 
   private:
     // TODO: variables
+    std::vector<VariableNode*> var_node;
 };
 
 #endif
