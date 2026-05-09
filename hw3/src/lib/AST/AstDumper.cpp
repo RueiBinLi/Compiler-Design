@@ -20,7 +20,7 @@
 #include <cstdio>
 
 // FIXME: remove this line if you choose to use visitor pattern with this template
-#ifdef I_WANT_TO_USE_VISITOR_PATTERN
+// #ifdef I_WANT_TO_USE_VISITOR_PATTERN
 
 void AstDumper::printIndent() const {
     std::printf("%s", m_indenter.indent().c_str());
@@ -55,7 +55,7 @@ void AstDumper::visit(VariableNode &p_variable) {
     // TODO: name, type
     std::printf("variable <line: %u, col: %u> %s %s\n",
                 p_variable.getLocation().line, p_variable.getLocation().col,
-                "TODO", "TODO");
+                p_variable.getVarNameCString(), p_variable.getTypeCString());
 
     m_indenter.increaseLevel();
     p_variable.visitChildNodes(*this);
@@ -69,7 +69,7 @@ void AstDumper::visit(ConstantValueNode &p_constant_value) {
     std::printf("constant <line: %u, col: %u> %s\n",
                 p_constant_value.getLocation().line,
                 p_constant_value.getLocation().col,
-                "TODO");
+                p_constant_value.getConstValueCString());
 }
 
 void AstDumper::visit(FunctionNode &p_function) {
@@ -230,4 +230,4 @@ void AstDumper::visit(ReturnNode &p_return) {
 }
 
 // FIXME: remove this line if you choose to use visitor pattern with this template
-#endif
+// #endif
