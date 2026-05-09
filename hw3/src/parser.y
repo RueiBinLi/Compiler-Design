@@ -59,6 +59,12 @@ extern int yylex_destroy(void);
     class CompoundStatementNode;
     class VariableNode;
     class ConstantValueNode;
+
+    struct IDInfo {
+        char *id;
+        uint32_t line;
+        uint32_t col;
+    };
 }
 
     /* For yylval */
@@ -71,7 +77,7 @@ extern int yylex_destroy(void);
     std::vector<FunctionNode*> *function_list_ptr;
     CompoundStatementNode *compound_stmt_ptr;
 
-    std::vector<char*> *id_list_ptr;
+    std::vector<IDInfo> *id_list_ptr;
     DeclNode *decl_ptr;
     char *type_ptr;
     
@@ -231,13 +237,13 @@ FormalArg:
 
 IdList:
     ID {
-        $$ = new std::vector<char*>();
-        $$->push_back($1);
+        $$ = new std::vector<IDInfo>();
+        $$->push_back({$1, @1.first_line, @1.first_column});
     }
     |
     IdList COMMA ID {
         $$ = $1;
-        $$->push_back($3);
+        $$->push_back({$3, @3.first_line, @3.first_column});
     }
 ;
 
@@ -255,9 +261,9 @@ Declaration:
     VAR IdList COLON Type SEMICOLON {
         auto *var_nodes = new std::vector<VariableNode*>(); // There are 1 or more id to be assigned to same type
 
-        for (auto *id : *$2) {
-            var_nodes->push_back(new VariableNode(@1.first_line, @1.first_column,
-                                                  id, $4, nullptr));
+        for (const auto &info : *$2) {
+            var_nodes->push_back(new VariableNode(info.line, info.col,
+                                                  info.id, $4, nullptr));
         }
 
         $$ = new DeclNode(@1.first_line, @1.first_column, var_nodes);
@@ -267,9 +273,9 @@ Declaration:
     VAR IdList COLON LiteralConstant SEMICOLON {
         auto *var_nodes = new std::vector<VariableNode*>(); // There are 1 or more id to be assigned to same variable
 
-        for (auto *id : *$2) {
-            var_nodes->push_back(new VariableNode(@1.first_line, @1.first_column,
-                                                  id, $4->getConstTypeCString(), $4));
+        for (const auto &info : *$2) {
+            var_nodes->push_back(new VariableNode(info.line, info.col,
+                                                  info.id, $4->getConstTypeCString(), $4));
         }
 
         $$ = new DeclNode(@1.first_line, @1.first_column, var_nodes);
@@ -335,7 +341,8 @@ ArrDecl:
 LiteralConstant:
     NegOrNot INT_LITERAL {
         std::string val = std::string($1) + std::string($2);
-        $$ = new ConstantValueNode(@2.first_line, @2.first_column, val.c_str(), "integer");
+        uint32_t start_col = (strcmp($1, "-") == 0) ? @1.first_column : @2.first_column;
+        $$ = new ConstantValueNode(@2.first_line, start_col, val.c_str(), "integer");
 
         free($1);
         free($2);
@@ -343,13 +350,12 @@ LiteralConstant:
     |
     NegOrNot REAL_LITERAL {
         std::string val = std::string($1) + std::string($2);
-
         double real_val = std::stod(val);
         char buffer[64];
-
         snprintf(buffer, sizeof(buffer), "%f", real_val);
 
-        $$ = new ConstantValueNode(@2.first_line, @2.first_column, buffer, "real");
+        uint32_t start_col = (strcmp($1, "-") == 0) ? @1.first_column : @2.first_column;
+        $$ = new ConstantValueNode(@2.first_line, start_col, buffer, "real");
 
         free($1);
         free($2);
