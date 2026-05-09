@@ -110,14 +110,30 @@ nonzero_float ({nonzero_integer}\.(0|[0-9]*[1-9]))|(0\.([0-9]*[1-9]))
 }
 
     /* Integer (decimal/octal) */
-{integer} { listLiteral("integer", yytext); return TOK_INT_LITERAL; }
-0[0-7]+   { listLiteral("oct_integer", yytext); return TOK_INT_LITERAL; }
+{integer} { 
+    listLiteral("integer", yytext); 
+    yylval.identifier = strndup(yytext, MAX_ID_LEN);
+    return TOK_INT_LITERAL; 
+}
+0[0-7]+   { 
+    listLiteral("oct_integer", yytext); 
+    yylval.identifier = strndup(yytext, MAX_ID_LEN);
+    return TOK_INT_LITERAL; 
+}
 
     /* Floating-Point */
-{float} { listLiteral("float", yytext); return TOK_REAL_LITERAL; }
+{float} { 
+    listLiteral("float", yytext); 
+    yylval.identifier = strndup(yytext, MAX_ID_LEN);
+    return TOK_REAL_LITERAL; 
+}
 
     /* Scientific Notation [Ee][+-]?[0-9]+ */
-({nonzero_integer}|{nonzero_float})[Ee][+-]?({integer}) { listLiteral("scientific", yytext); return TOK_REAL_LITERAL; }
+({nonzero_integer}|{nonzero_float})[Ee][+-]?({integer}) { 
+    listLiteral("scientific", yytext); 
+    yylval.identifier = strndup(yytext, MAX_ID_LEN);
+    return TOK_REAL_LITERAL; 
+}
 
     /* String */
 \"([^"\n]|\"\")*\" {
@@ -142,6 +158,7 @@ nonzero_float ({nonzero_integer}\.(0|[0-9]*[1-9]))|(0\.([0-9]*[1-9]))
     }
     *str_ptr = '\0';
     listLiteral("string", string_literal);
+    yylval.identifier = strndup(string_literal, MAX_ID_LEN);
     return TOK_STRING_LITERAL;
 }
 
