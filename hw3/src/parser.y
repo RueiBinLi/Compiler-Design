@@ -66,6 +66,7 @@ extern int yylex_destroy(void);
     class AssignmentNode;
     class ReadNode;
     class IfNode;
+    class WhileNode;
 
     struct IDInfo {
         char *id;
@@ -101,6 +102,7 @@ extern int yylex_destroy(void);
     std::vector<VariableReferenceNode*> *var_ref_list_ptr;
 
     IfNode *if_ptr;
+    WhileNode *while_ptr;
 };
 
 %type <node> ProgramUnit Statement Simple Expression
@@ -126,6 +128,7 @@ extern int yylex_destroy(void);
 %type <var_ref_ptr> VariableReference
 
 %type <if_ptr> Condition
+%type <while_ptr> While
 
     /* Follow the order in scanner.l */
 
@@ -504,7 +507,7 @@ Statement:
     }
     |
     While {
-        $$ = nullptr;
+        $$ = $1;
     }
     |
     For {
@@ -594,7 +597,9 @@ ElseOrNot:
 While:
     WHILE Expression DO
     CompoundStatement
-    END DO
+    END DO {
+        $$ = new WhileNode(@1.first_line, @1.first_column, $2, $4);
+    }
 ;
 
 For:
