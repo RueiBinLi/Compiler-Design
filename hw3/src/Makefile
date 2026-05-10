@@ -19,8 +19,12 @@ AST := $(shell find $(ASTDIR) -name '*.cpp')
 UTILDIR = lib/util/
 UTIL := $(shell find $(UTILDIR) -name '*.cpp')
 
+VISITORDIR = lib/visitor/
+VISITOR := $(shell find $(VISITORDIR) -name '*.cpp')
+
 SRC := $(AST) \
-       $(UTIL)
+       $(UTIL) \
+       $(VISITOR)
 
 EXEC = $(PARSER)
 OBJS = $(PARSER:=.cpp) \

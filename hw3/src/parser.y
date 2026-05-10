@@ -525,7 +525,7 @@ Statement:
     }
     |
     FunctionCall {
-        $$ = nullptr;
+        $$ = $1;
     }
 ;
 
