@@ -65,6 +65,7 @@ extern int yylex_destroy(void);
     class VariableReferenceNode;
     class AssignmentNode;
     class ReadNode;
+    class IfNode;
 
     struct IDInfo {
         char *id;
@@ -98,13 +99,15 @@ extern int yylex_destroy(void);
 
     VariableReferenceNode *var_ref_ptr;
     std::vector<VariableReferenceNode*> *var_ref_list_ptr;
+
+    IfNode *if_ptr;
 };
 
 %type <node> ProgramUnit Statement Simple Expression
 %type <identifier> ProgramName ID FunctionName
 %type <decl_list_ptr> DeclarationList Declarations FormalArgs FormalArgList
 %type <function_list_ptr> FunctionList Functions
-%type <compound_stmt_ptr> CompoundStatement
+%type <compound_stmt_ptr> CompoundStatement ElseOrNot
 
 %type <id_list_ptr> IdList
 %type <decl_ptr> Declaration FormalArg
@@ -121,6 +124,8 @@ extern int yylex_destroy(void);
 %type <function_invocation_ptr> FunctionCall FunctionInvocation
 
 %type <var_ref_ptr> VariableReference
+
+%type <if_ptr> Condition
 
     /* Follow the order in scanner.l */
 
@@ -495,7 +500,7 @@ Statement:
     }
     |
     Condition {
-        $$ = nullptr;
+        $$ = $1;
     }
     |
     While {
@@ -570,14 +575,20 @@ Condition:
     IF Expression THEN
     CompoundStatement
     ElseOrNot
-    END IF
+    END IF {
+        $$ = new IfNode(@1.first_line, @1.first_column, $2, $4, $5);
+    }
 ;
 
 ElseOrNot:
     ELSE
-    CompoundStatement
+    CompoundStatement {
+        $$ = $2;
+    }
     |
-    Epsilon
+    Epsilon {
+        $$ = nullptr;
+    }
 ;
 
 While:
