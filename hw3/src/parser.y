@@ -67,6 +67,7 @@ extern int yylex_destroy(void);
     class ReadNode;
     class IfNode;
     class WhileNode;
+    class ForNode;
 
     struct IDInfo {
         char *id;
@@ -103,6 +104,7 @@ extern int yylex_destroy(void);
 
     IfNode *if_ptr;
     WhileNode *while_ptr;
+    ForNode *for_ptr;
 };
 
 %type <node> ProgramUnit Statement Simple Expression
@@ -129,6 +131,7 @@ extern int yylex_destroy(void);
 
 %type <if_ptr> Condition
 %type <while_ptr> While
+%type <for_ptr> For
 
     /* Follow the order in scanner.l */
 
@@ -511,7 +514,7 @@ Statement:
     }
     |
     For {
-        $$ = nullptr;
+        $$ = $1;
     }
     |
     Return {
@@ -605,7 +608,33 @@ While:
 For:
     FOR ID ASSIGN INT_LITERAL TO INT_LITERAL DO
     CompoundStatement
-    END DO
+    END DO {
+        // Loop variable declaration
+        auto *var_node = new VariableNode(@2.first_line, @2.first_column, $2, "integer", nullptr);
+        auto *var_list = new std::vector<VariableNode*>();
+        var_list->push_back(var_node);
+        auto *loop_decl = new DeclNode(@2.first_line, @2.first_column, var_list);
+
+        // Initial statement
+        auto *var_ref = new VariableReferenceNode(@2.first_line, @2.first_column, $2, nullptr);
+
+        int start_val = std::stoi($4, nullptr, 0);
+        std::string start_str = std::to_string(start_val);
+        auto *init_const = new ConstantValueNode(@4.first_line, @4.first_column, start_str.c_str(), "integer");
+
+        auto *loop_assign = new AssignmentNode(@3.first_line, @3.first_column, var_ref, init_const);
+
+        // Condition
+        int end_val = std::stoi($6, nullptr, 0);
+        std::string end_str = std::to_string(end_val);
+        auto *end_const = new ConstantValueNode(@6.first_line, @6.first_column, end_str.c_str(), "integer");
+
+        $$ = new ForNode(@1.first_line, @1.first_column, loop_decl, loop_assign, end_const, $8);
+        
+        free($2);
+        free($4);
+        free($6);
+    }
 ;
 
 Return:
