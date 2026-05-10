@@ -156,7 +156,7 @@ void AstDumper::visit(VariableReferenceNode &p_variable_ref) {
     std::printf("variable reference <line: %u, col: %u> %s\n",
                 p_variable_ref.getLocation().line,
                 p_variable_ref.getLocation().col,
-                "TODO");
+                p_variable_ref.getNameCString());
 
     m_indenter.increaseLevel();
     p_variable_ref.visitChildNodes(*this);

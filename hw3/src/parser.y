@@ -62,6 +62,9 @@ extern int yylex_destroy(void);
     class BinaryOperatorNode;
     class UnaryOperatorNode;
     class FunctionInvocationNode;
+    class VariableReferenceNode;
+    class AssignmentNode;
+    class ReadNode;
 
     struct IDInfo {
         char *id;
@@ -92,6 +95,9 @@ extern int yylex_destroy(void);
     std::vector<AstNode*> *stmt_list_ptr;
 
     FunctionInvocationNode *function_invocation_ptr;
+
+    VariableReferenceNode *var_ref_ptr;
+    std::vector<VariableReferenceNode*> *var_ref_list_ptr;
 };
 
 %type <node> ProgramUnit Statement Simple Expression
@@ -111,8 +117,10 @@ extern int yylex_destroy(void);
 
 %type <stmt_list_ptr> StatementList Statements
 
-%type <node_list> ExpressionList Expressions ArrRefs ArrRefList VariableReference  
+%type <node_list> ExpressionList Expressions ArrRefs ArrRefList  
 %type <function_invocation_ptr> FunctionCall FunctionInvocation
+
+%type <var_ref_ptr> VariableReference
 
     /* Follow the order in scanner.l */
 
@@ -518,7 +526,7 @@ CompoundStatement:
 
 Simple:
     VariableReference ASSIGN Expression SEMICOLON {
-
+        $$ = new AssignmentNode(@2.first_line, @2.first_column, $1, $3);
     }
     |
     PRINT Expression SEMICOLON {
@@ -526,13 +534,13 @@ Simple:
     }
     |
     READ VariableReference SEMICOLON {
-        
+        $$ = new ReadNode(@1.first_line, @1.first_column, $2);
     }
 ;
 
 VariableReference:
     ID ArrRefList {
-        
+        $$ = new VariableReferenceNode(@1.first_line, @1.first_column, $1, $2);
     }
 ;
 
@@ -718,7 +726,7 @@ Expression:
     }
     |
     VariableReference {
-        $$ = nullptr;
+        $$ = $1;
     }
     |
     FunctionInvocation {
