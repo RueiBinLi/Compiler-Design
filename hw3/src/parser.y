@@ -68,6 +68,7 @@ extern int yylex_destroy(void);
     class IfNode;
     class WhileNode;
     class ForNode;
+    class ReturnNode;
 
     struct IDInfo {
         char *id;
@@ -105,6 +106,7 @@ extern int yylex_destroy(void);
     IfNode *if_ptr;
     WhileNode *while_ptr;
     ForNode *for_ptr;
+    ReturnNode *return_ptr;
 };
 
 %type <node> ProgramUnit Statement Simple Expression
@@ -132,6 +134,7 @@ extern int yylex_destroy(void);
 %type <if_ptr> Condition
 %type <while_ptr> While
 %type <for_ptr> For
+%type <return_ptr> Return
 
     /* Follow the order in scanner.l */
 
@@ -518,7 +521,7 @@ Statement:
     }
     |
     Return {
-        $$ = nullptr;
+        $$ = $1;
     }
     |
     FunctionCall {
@@ -638,7 +641,9 @@ For:
 ;
 
 Return:
-    RETURN Expression SEMICOLON
+    RETURN Expression SEMICOLON {
+        $$ = new ReturnNode(@1.first_line, @1.first_column, $2);
+    }
 ;
 
 FunctionCall:
