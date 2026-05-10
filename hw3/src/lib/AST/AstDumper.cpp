@@ -115,7 +115,7 @@ void AstDumper::visit(BinaryOperatorNode &p_bin_op) {
     // TODO: operator string
     std::printf("binary operator <line: %u, col: %u> %s\n",
                 p_bin_op.getLocation().line, p_bin_op.getLocation().col,
-                "TODO");
+                p_bin_op.getOperatorCString());
 
     m_indenter.increaseLevel();
     p_bin_op.visitChildNodes(*this);
@@ -128,7 +128,7 @@ void AstDumper::visit(UnaryOperatorNode &p_un_op) {
     // TODO: operator string
     std::printf("unary operator <line: %u, col: %u> %s\n",
                 p_un_op.getLocation().line, p_un_op.getLocation().col,
-                "TODO");
+                p_un_op.getOperatorCString());
 
     m_indenter.increaseLevel();
     p_un_op.visitChildNodes(*this);
@@ -142,7 +142,7 @@ void AstDumper::visit(FunctionInvocationNode &p_func_invocation) {
     std::printf("function invocation <line: %u, col: %u> %s\n",
                 p_func_invocation.getLocation().line,
                 p_func_invocation.getLocation().col,
-                "TODO");
+                p_func_invocation.getNameCString());
 
     m_indenter.increaseLevel();
     p_func_invocation.visitChildNodes(*this);

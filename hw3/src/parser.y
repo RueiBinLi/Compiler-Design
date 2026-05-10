@@ -59,6 +59,9 @@ extern int yylex_destroy(void);
     class CompoundStatementNode;
     class VariableNode;
     class ConstantValueNode;
+    class BinaryOperatorNode;
+    class UnaryOperatorNode;
+    class FunctionInvocationNode;
 
     struct IDInfo {
         char *id;
@@ -73,6 +76,7 @@ extern int yylex_destroy(void);
     char *identifier;
 
     AstNode *node;
+    std::vector<AstNode*> *node_list;
     std::vector<DeclNode*> *decl_list_ptr;
     std::vector<FunctionNode*> *function_list_ptr;
     CompoundStatementNode *compound_stmt_ptr;
@@ -86,6 +90,8 @@ extern int yylex_destroy(void);
 
     FunctionNode *function_ptr;
     std::vector<AstNode*> *stmt_list_ptr;
+
+    FunctionInvocationNode *function_invocation_ptr;
 };
 
 %type <node> ProgramUnit Statement Simple Expression
@@ -99,11 +105,14 @@ extern int yylex_destroy(void);
 %type <type_ptr> Type ScalarType ArrType ArrDecl ReturnType
 
 %type <neg_or_not_ptr> NegOrNot
-%type <literal_const_ptr> LiteralConstant StringAndBoolean
+%type <literal_const_ptr> LiteralConstant StringAndBoolean IntegerAndReal
 
 %type <function_ptr> FunctionDeclaration FunctionDefinition Function
 
 %type <stmt_list_ptr> StatementList Statements
+
+%type <node_list> ExpressionList Expressions ArrRefs ArrRefList VariableReference  
+%type <function_invocation_ptr> FunctionCall FunctionInvocation
 
     /* Follow the order in scanner.l */
 
@@ -137,12 +146,20 @@ extern int yylex_destroy(void);
 // %token STRING_LITERAL
 %token <identifier> INT_LITERAL REAL_LITERAL STRING_LITERAL
 
+%left OR
+%left AND
+%right NOT
+%left LESS LESS_OR_EQUAL EQUAL GREATER GREATER_OR_EQUAL NOT_EQUAL
+%left PLUS MINUS
+%left MULTIPLY DIVIDE MOD
+%right UMINUS
+
 %%
 
 ProgramUnit:
-    Program
+    Program { /* do nothing */ }
     |
-    Function
+    Function { /* do nothing */ }
 
 Program:
     ProgramName SEMICOLON
@@ -385,8 +402,11 @@ ArrDecl:
 LiteralConstant:
     NegOrNot INT_LITERAL {
         std::string val = std::string($1) + std::string($2);
+        int int_val = std::stoi(val, nullptr, 0);
+        std::string decimal_str = std::to_string(int_val);
+
         uint32_t start_col = (strcmp($1, "-") == 0) ? @1.first_column : @2.first_column;
-        $$ = new ConstantValueNode(@2.first_line, start_col, val.c_str(), "integer");
+        $$ = new ConstantValueNode(@2.first_line, start_col, decimal_str.c_str(), "integer");
 
         free($1);
         free($2);
@@ -435,9 +455,22 @@ StringAndBoolean:
 ;
 
 IntegerAndReal:
-    INT_LITERAL
+    INT_LITERAL {
+        int int_val = std::stoi($1, nullptr, 0);
+        std::string decimal_str = std::to_string(int_val);
+
+        $$ = new ConstantValueNode(@1.first_line, @1.first_column, decimal_str.c_str(), "integer");
+        free($1);
+    }
     |
-    REAL_LITERAL
+    REAL_LITERAL {
+        double real_val = std::stod($1);
+        char buffer[64];
+        snprintf(buffer, sizeof(buffer), "%f", real_val);
+
+        $$ = new ConstantValueNode(@1.first_line, @1.first_column, buffer, "real");
+        free($1);
+    }
 ;
 
     /*
@@ -484,29 +517,45 @@ CompoundStatement:
 ;
 
 Simple:
-    VariableReference ASSIGN Expression SEMICOLON
+    VariableReference ASSIGN Expression SEMICOLON {
+
+    }
     |
     PRINT Expression SEMICOLON {
         $$ = new PrintNode(@1.first_line, @1.first_column, $2);
     }
     |
-    READ VariableReference SEMICOLON
+    READ VariableReference SEMICOLON {
+        
+    }
 ;
 
 VariableReference:
-    ID ArrRefList
+    ID ArrRefList {
+        
+    }
 ;
 
 ArrRefList:
-    Epsilon
+    Epsilon {
+        $$ = nullptr;
+    }
     |
-    ArrRefs
+    ArrRefs {
+        $$ = $1;
+    }
 ;
 
 ArrRefs:
-    L_BRACKET Expression R_BRACKET
+    L_BRACKET Expression R_BRACKET {
+        $$ = new std::vector<AstNode*>();
+        $$->push_back($2);
+    }
     |
-    ArrRefs L_BRACKET Expression R_BRACKET
+    ArrRefs L_BRACKET Expression R_BRACKET {
+        $$ = $1;
+        $$->push_back($3);
+    }
 ;
 
 Condition:
@@ -540,23 +589,37 @@ Return:
 ;
 
 FunctionCall:
-    FunctionInvocation SEMICOLON
+    FunctionInvocation SEMICOLON {
+        $$ = $1;
+    }
 ;
 
 FunctionInvocation:
-    ID L_PARENTHESIS ExpressionList R_PARENTHESIS
+    ID L_PARENTHESIS ExpressionList R_PARENTHESIS {
+        $$ = new FunctionInvocationNode(@1.first_line, @1.first_column, $1, $3);
+    }
 ;
 
 ExpressionList:
-    Epsilon
+    Epsilon {
+        $$ = nullptr;
+    }
     |
-    Expressions
+    Expressions {
+        $$ = $1;
+    }
 ;
 
 Expressions:
-    Expression
+    Expression {
+        $$ = new std::vector<AstNode*>();
+        $$->push_back($1);
+    }
     |
-    Expressions COMMA Expression
+    Expressions COMMA Expression {
+        $$ = $1;
+        $$->push_back($3);
+    }
 ;
 
 StatementList:
@@ -582,45 +645,85 @@ Statements:
 ;
 
 Expression:
-    L_PARENTHESIS Expression R_PARENTHESIS
+    L_PARENTHESIS Expression R_PARENTHESIS {
+        $$ = $2;
+    }
     |
-    MINUS Expression
+    MINUS Expression %prec UMINUS {
+        $$ = new UnaryOperatorNode(@1.first_line, @1.first_column, "neg", $2);
+    }
     |
-    Expression MULTIPLY Expression
+    Expression MULTIPLY Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "*", $1, $3);
+    }
     |
-    Expression DIVIDE Expression
+    Expression DIVIDE Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "/", $1, $3);
+    }
     |
-    Expression MOD Expression
+    Expression MOD Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "mod", $1, $3);
+    }
     |
-    Expression PLUS Expression
+    Expression PLUS Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "+", $1, $3);
+    }
     |
-    Expression MINUS Expression
+    Expression MINUS Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "-", $1, $3);
+    }
     |
-    Expression LESS Expression
+    Expression LESS Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "<", $1, $3);
+    }
     |
-    Expression LESS_OR_EQUAL Expression
+    Expression LESS_OR_EQUAL Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "<=", $1, $3);
+    }
     |
-    Expression GREATER Expression
+    Expression GREATER Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, ">", $1, $3);
+    }
     |
-    Expression GREATER_OR_EQUAL Expression
+    Expression GREATER_OR_EQUAL Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, ">=", $1, $3);
+    }
     |
-    Expression EQUAL Expression
+    Expression EQUAL Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "=", $1, $3);
+    }
     |
-    Expression NOT_EQUAL Expression
+    Expression NOT_EQUAL Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "<>", $1, $3);
+    }
     |
-    NOT Expression
+    NOT Expression {
+        $$ = new UnaryOperatorNode(@1.first_line, @1.first_column, "not", $2);
+    }
     |
-    Expression AND Expression
+    Expression AND Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "and", $1, $3);
+    }
     |
-    Expression OR Expression
+    Expression OR Expression {
+        $$ = new BinaryOperatorNode(@2.first_line, @2.first_column, "or", $1, $3);
+    }
     |
-    IntegerAndReal
+    IntegerAndReal {
+        $$ = $1;
+    }
     |
-    StringAndBoolean
+    StringAndBoolean {
+        $$ = $1;
+    }
     |
-    VariableReference
+    VariableReference {
+        $$ = nullptr;
+    }
     |
-    FunctionInvocation
+    FunctionInvocation {
+        $$ = $1;
+    }
 ;
 
     /*
