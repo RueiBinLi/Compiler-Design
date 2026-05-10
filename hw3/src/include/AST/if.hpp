@@ -6,8 +6,6 @@
 #include "AST/expression.hpp"
 #include "visitor/AstNodeVisitor.hpp"
 
-#include <vector>
-
 class CompoundStatementNode;
 
 class IfNode : public AstNode {
