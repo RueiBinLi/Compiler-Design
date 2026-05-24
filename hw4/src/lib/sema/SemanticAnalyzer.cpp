@@ -310,6 +310,29 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    m_symbol_manager.pushScope();
+
+    auto int_type = std::make_shared<PType>(
+        PType::PrimitiveTypeEnum::kIntegerType
+    );
+    SymbolEntry loop_entry(
+        std::string(p_for.getLoopVarNameCString()),
+        SymbolKind::loop_var,
+        m_symbol_manager.currentLevel(),
+        int_type,
+        ""
+    );
+    m_symbol_manager.addSymbol(loop_entry);
+    
+    // Visit each of part, otherwise loop_var_decl will be visited twice
+    p_for.getInitStmt()->accept(*this);
+    p_for.getEndCondition()->accept(*this);
+    p_for.getBody()->accept(*this);
+
+    // semantic analysis
+
+    m_symbol_manager.currentScope().dump();
+    m_symbol_manager.popScope();
 }
 
 void SemanticAnalyzer::visit(ReturnNode &p_return) {

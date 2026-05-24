@@ -25,6 +25,11 @@ class ForNode final : public AstNode {
 
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
+
+    const char *getLoopVarNameCString() const;
+    AssignmentNode *getInitStmt() const { return m_init_stmt.get(); };
+    ExpressionNode *getEndCondition() const { return m_end_condition.get(); };
+    CompoundStatementNode *getBody() const { return m_body.get(); };
 };
 
 #endif
