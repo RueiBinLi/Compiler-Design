@@ -13,6 +13,7 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     SymbolManager m_symbol_manager;
     bool m_skip_next_compound_scope = false;
     bool m_in_function_parameter = false;
+    bool m_has_semantic_error = false;
 
   public:
     ~SemanticAnalyzer() = default;
@@ -37,6 +38,14 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     void visit(ReturnNode &p_return) override;
 
     std::string buildFunctionAttribute(FunctionNode &p_function);
+    bool tryDeclarationSymbol(
+        const AstNode &node,
+        const std::string &name,
+        SymbolKind kind,
+        PTypeSharedPtr type,
+        const std::string &attribute
+    );
+    bool hasSemanticError() const { return m_has_semantic_error; }
 };
 
 #endif

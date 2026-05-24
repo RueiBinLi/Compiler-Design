@@ -6,6 +6,45 @@
 
 #include <vector>
 
+bool SemanticAnalyzer::tryDeclarationSymbol(
+                                const AstNode &node,
+                                const std::string &name,
+                                SymbolKind kind,
+                                PTypeSharedPtr type,
+                                const std::string &attribute
+) {
+    bool redeclared = false;
+    
+    if (m_symbol_manager.lookupLocal(name) != nullptr) {
+        redeclared = true;
+    } else if (m_symbol_manager.lookupLoopVar(name) != nullptr) {
+        redeclared = true;
+    }
+
+    if (redeclared) {
+        m_has_semantic_error = true;
+
+        m_error_printer.print(
+            SymbolRedeclarationError(
+                node.getLocation(),
+                name.c_str()
+            )
+        );
+        return false;
+    }
+
+    SymbolEntry entry(
+        name,
+        kind,
+        m_symbol_manager.currentLevel(),
+        type,
+        attribute
+    );
+
+    m_symbol_manager.addSymbol(entry);
+    return true;
+}
+
 void SemanticAnalyzer::visit(ProgramNode &p_program) {
     /*
      * TODO:
@@ -74,7 +113,13 @@ void SemanticAnalyzer::visit(VariableNode &p_variable) {
         type,
         attribute
     );
-    m_symbol_manager.addSymbol(variable_entry);
+    tryDeclarationSymbol(
+        p_variable,
+        std::string(p_variable.getNameCString()),
+        kind,
+        type,
+        attribute
+    );
 
     p_variable.visitChildNodes(*this);
 
@@ -134,7 +179,13 @@ void SemanticAnalyzer::visit(FunctionNode &p_function) {
         type,
         attribute
     );
-    m_symbol_manager.addSymbol(function_entry);
+    tryDeclarationSymbol(
+        p_function,
+        std::string(p_function.getNameCString()),
+        SymbolKind::function,
+        type,
+        attribute
+    );
 
     m_symbol_manager.pushScope();
 
@@ -322,7 +373,13 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
         int_type,
         ""
     );
-    m_symbol_manager.addSymbol(loop_entry);
+    tryDeclarationSymbol(
+        p_for,
+        std::string(p_for.getLoopVarNameCString()),
+        SymbolKind::loop_var,
+        int_type,
+        ""
+    );
     
     // Visit each of part, otherwise loop_var_decl will be visited twice
     p_for.getInitStmt()->accept(*this);
@@ -330,6 +387,7 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
     p_for.getBody()->accept(*this);
 
     // semantic analysis
+
 
     m_symbol_manager.currentScope().dump();
     m_symbol_manager.popScope();

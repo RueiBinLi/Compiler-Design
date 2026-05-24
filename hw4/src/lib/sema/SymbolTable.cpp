@@ -124,6 +124,17 @@ SymbolEntry *SymbolManager::lookupLocal(const std::string &name) {
     return currentScope().lookupLocal(name);
 }
 
+SymbolEntry *SymbolManager::lookupLoopVar(const std::string &name) {
+    for (auto i = static_cast<int>(m_tables.size()) - 1; i >= 0; i--) {
+        SymbolEntry *entry = m_tables[i].lookupLocal(name);
+
+        if (entry != nullptr && entry->getKind() == SymbolKind::loop_var) {
+            return entry;
+        }
+    }
+    return nullptr;
+}
+
 int SymbolManager::currentLevel() const {
     return static_cast<int>(m_tables.size()) - 1; // the size is unsigned. We need to convert it to int to avoid underflow
 }

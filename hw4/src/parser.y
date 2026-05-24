@@ -781,10 +781,11 @@ int main(int argc, const char *argv[]) {
     root->accept(sema_analyzer);
 
     // TODO: do not print this if there's any semantic error
-    printf("\n"
-           "|---------------------------------------------------|\n"
-           "|  There is no syntactic error and semantic error!  |\n"
-           "|---------------------------------------------------|\n");
+    if (!sema_analyzer.hasSemanticError())
+        printf("\n"
+            "|---------------------------------------------------|\n"
+            "|  There is no syntactic error and semantic error!  |\n"
+            "|---------------------------------------------------|\n");
 
     delete root;
     fclose(yyin);
