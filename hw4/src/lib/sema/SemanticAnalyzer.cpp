@@ -55,22 +55,24 @@ void SemanticAnalyzer::visit(VariableNode &p_variable) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     auto type = p_variable.getTypePtr();
+    std::string attribute = "";
 
     SymbolKind kind;
     if (m_in_function_parameter) {
         kind = SymbolKind::parameter;
-    } else if (m_constant) {
+    } else if (p_variable.isConstant()) {
         kind = SymbolKind::constant;
+        attribute = p_variable.getConstantValue()->getConstantValueCString();
     } else {
         kind = SymbolKind::variable;
     }
 
     SymbolEntry variable_entry(
         std::string(p_variable.getNameCString()),
-        SymbolKind::variable,
+        kind,
         m_symbol_manager.currentLevel(),
         type,
-        ""
+        attribute
     );
     m_symbol_manager.addSymbol(variable_entry);
 
@@ -144,6 +146,7 @@ void SemanticAnalyzer::visit(FunctionNode &p_function) {
     
     m_in_function_parameter = false;
 
+    m_skip_next_compound_scope = true;
     p_function.getBody()->accept(*this);
 
     // semantic analysis
@@ -163,6 +166,20 @@ void SemanticAnalyzer::visit(CompoundStatementNode &p_compound_statement) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    if (m_skip_next_compound_scope) {
+        m_skip_next_compound_scope = false;
+        p_compound_statement.visitChildNodes(*this);
+        return;
+    }
+
+    m_symbol_manager.pushScope();
+    
+    p_compound_statement.visitChildNodes(*this);
+
+    // semantic analysis
+
+    m_symbol_manager.currentScope().dump();
+    m_symbol_manager.popScope();
 }
 
 void SemanticAnalyzer::visit(PrintNode &p_print) {

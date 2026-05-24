@@ -11,8 +11,8 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     // TODO: something like symbol manager (manage symbol tables)
     //       context manager, return type manager
     SymbolManager m_symbol_manager;
+    bool m_skip_next_compound_scope = false;
     bool m_in_function_parameter = false;
-    bool m_constant = false;
 
   public:
     ~SemanticAnalyzer() = default;
