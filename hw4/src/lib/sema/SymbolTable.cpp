@@ -1,5 +1,27 @@
 #include "sema/SymbolTable.hpp"
 
+// SymbolEntry
+
+std::string SymbolEntry::getName() const {
+    return m_name;
+}
+
+SymbolKind SymbolEntry::getKind() const {
+    return m_kind;
+}
+
+int SymbolEntry::getLevel() const {
+    return m_level;
+}
+
+PTypeSharedPtr SymbolEntry::getType() const {
+    return m_type;
+}
+
+std::string SymbolEntry::getAttribute() const {
+    return m_attribute;
+}
+
 // SymbolTable
 
 bool SymbolTable::addSymbol(const SymbolEntry &entry) {
