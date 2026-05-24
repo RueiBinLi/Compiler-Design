@@ -27,6 +27,7 @@ void SemanticAnalyzer::visit(ProgramNode &p_program) {
         ""
     );
     m_symbol_manager.addSymbol(program_entry);
+
     p_program.visitChildNodes(*this);
 
     // semantic analyzer
@@ -50,6 +51,19 @@ void SemanticAnalyzer::visit(VariableNode &p_variable) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    auto type = p_variable.getTypePtr();
+    SymbolEntry variable_entry(
+        std::string(p_variable.getNameCString()),
+        SymbolKind::variable,
+        m_symbol_manager.currentLevel(),
+        type,
+        ""
+    );
+    m_symbol_manager.addSymbol(variable_entry);
+
+    p_variable.visitChildNodes(*this);
+
+    // semantic analysis
 }
 
 void SemanticAnalyzer::visit(ConstantValueNode &p_constant_value) {
