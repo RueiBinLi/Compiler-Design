@@ -2,6 +2,7 @@
 #define SEMA_SEMANTIC_ANALYZER_H
 
 #include "sema/ErrorPrinter.hpp"
+#include "sema/SymbolTable.hpp"
 #include "visitor/AstNodeVisitor.hpp"
 
 class SemanticAnalyzer final : public AstNodeVisitor {
@@ -9,6 +10,7 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     ErrorPrinter m_error_printer{stderr};
     // TODO: something like symbol manager (manage symbol tables)
     //       context manager, return type manager
+    SymbolManager m_symbol_manager;
 
   public:
     ~SemanticAnalyzer() = default;

@@ -1,5 +1,6 @@
 #include "sema/Error.hpp"
 #include "sema/SemanticAnalyzer.hpp"
+#include "sema/SymbolTable.hpp"
 #include "visitor/AstNodeInclude.hpp"
 
 void SemanticAnalyzer::visit(ProgramNode &p_program) {
@@ -13,6 +14,25 @@ void SemanticAnalyzer::visit(ProgramNode &p_program) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    m_symbol_manager.pushScope();
+
+    auto void_type = std::make_shared<PType>(
+        PType::PrimitiveTypeEnum::kVoidType
+    );
+    SymbolEntry program_entry(
+        std::string(p_program.getNameCString()), 
+        SymbolKind::program, 
+        m_symbol_manager.currentLevel(),
+        void_type,
+        ""
+    );
+    m_symbol_manager.addSymbol(program_entry);
+    p_program.visitChildNodes(*this);
+
+    // semantic analyzer
+
+    m_symbol_manager.currentScope().dump();
+    m_symbol_manager.popScope();
 }
 
 void SemanticAnalyzer::visit(DeclNode &p_decl) {

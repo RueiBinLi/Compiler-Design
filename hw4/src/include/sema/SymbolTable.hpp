@@ -23,6 +23,13 @@ class SymbolEntry {
     // type
     // attribute
     public:
+        SymbolEntry(const std::string &name,
+                    SymbolKind kind,
+                    int level,
+                    PTypeSharedPtr type,
+                    const std::string &attribute)
+            : m_name(name), m_kind(kind), m_level(level), m_type(type), m_attribute(attribute) {}
+
         std::string getName() const;
         SymbolKind getKind() const;
         int getLevel() const;
