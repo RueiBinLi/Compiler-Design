@@ -56,9 +56,9 @@ void SymbolTable::dump() const {
         printf("%-11s", symbolKindToString(entry.getKind()).c_str());
         
         if (entry.getLevel() == 0) {
-            printf("%d%-11s", entry.getLevel(), "(global)");
+            printf("%d%-10s", entry.getLevel(), "(global)");
         } else {
-            printf("%d%-11s", entry.getLevel(), "(local)");
+            printf("%d%-10s", entry.getLevel(), "(local)");
         }
 
         printf("%-17s", entry.getType()->getPTypeCString());
