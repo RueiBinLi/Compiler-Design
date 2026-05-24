@@ -1,7 +1,10 @@
 #include "sema/Error.hpp"
 #include "sema/SemanticAnalyzer.hpp"
 #include "sema/SymbolTable.hpp"
+#include "AST/function.hpp"
 #include "visitor/AstNodeInclude.hpp"
+
+#include <vector>
 
 void SemanticAnalyzer::visit(ProgramNode &p_program) {
     /*
@@ -52,6 +55,16 @@ void SemanticAnalyzer::visit(VariableNode &p_variable) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     auto type = p_variable.getTypePtr();
+
+    SymbolKind kind;
+    if (m_in_function_parameter) {
+        kind = SymbolKind::parameter;
+    } else if (m_constant) {
+        kind = SymbolKind::constant;
+    } else {
+        kind = SymbolKind::variable;
+    }
+
     SymbolEntry variable_entry(
         std::string(p_variable.getNameCString()),
         SymbolKind::variable,
@@ -79,6 +92,26 @@ void SemanticAnalyzer::visit(ConstantValueNode &p_constant_value) {
      */
 }
 
+std::string SemanticAnalyzer::buildFunctionAttribute(FunctionNode &p_function) {
+    std::vector<std::string>  parameter_types;
+
+    for (const auto &decl : p_function.getParameters()) {
+        for (const auto &var : decl->getVariables()) {
+            parameter_types.emplace_back(var->getTypePtr()->getPTypeCString());
+        }
+    }
+
+    std::string result;
+    for (size_t i = 0; i < parameter_types.size(); i++) {
+        if (i != 0) {
+            result += ", ";
+        }
+        result += parameter_types[i];
+    }
+    
+    return result;
+}
+
 void SemanticAnalyzer::visit(FunctionNode &p_function) {
     /*
      * TODO:
@@ -90,6 +123,33 @@ void SemanticAnalyzer::visit(FunctionNode &p_function) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    auto type = std::make_shared<PType>(*p_function.getReturnType());
+    auto attribute = buildFunctionAttribute(p_function);
+    SymbolEntry function_entry(
+        std::string(p_function.getNameCString()),
+        SymbolKind::function,
+        m_symbol_manager.currentLevel(),
+        type,
+        attribute
+    );
+    m_symbol_manager.addSymbol(function_entry);
+
+    m_symbol_manager.pushScope();
+
+    m_in_function_parameter = true;
+
+    for (const auto &param_decl : p_function.getParameters()) {
+        param_decl->accept(*this);
+    }
+    
+    m_in_function_parameter = false;
+
+    p_function.getBody()->accept(*this);
+
+    // semantic analysis
+
+    m_symbol_manager.currentScope().dump();
+    m_symbol_manager.popScope();
 }
 
 void SemanticAnalyzer::visit(CompoundStatementNode &p_compound_statement) {

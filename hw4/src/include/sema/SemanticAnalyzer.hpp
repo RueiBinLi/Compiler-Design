@@ -11,6 +11,8 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     // TODO: something like symbol manager (manage symbol tables)
     //       context manager, return type manager
     SymbolManager m_symbol_manager;
+    bool m_in_function_parameter = false;
+    bool m_constant = false;
 
   public:
     ~SemanticAnalyzer() = default;
@@ -33,6 +35,8 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     void visit(WhileNode &p_while) override;
     void visit(ForNode &p_for) override;
     void visit(ReturnNode &p_return) override;
+
+    std::string buildFunctionAttribute(FunctionNode &p_function);
 };
 
 #endif
