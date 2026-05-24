@@ -35,6 +35,7 @@ class FunctionNode final : public AstNode {
     const char *getPrototypeCString() const;
     const PType *getReturnType() const { return m_ret_type.get(); }
     const DeclNodes &getParameters() const { return m_parameters; }
+    CompoundStatementNode *getBody() const { return m_body.get(); }
 
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
