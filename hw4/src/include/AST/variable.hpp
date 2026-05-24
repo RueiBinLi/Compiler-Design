@@ -25,6 +25,7 @@ class VariableNode final : public AstNode {
 
     const char *getNameCString() const { return m_name.c_str(); }
     const char *getTypeCString() const { return m_type->getPTypeCString(); }
+    PTypeSharedPtr getTypePtr() const { return m_type; }
 
     void accept(AstNodeVisitor &p_visitor) override {
         p_visitor.visit(*this);
