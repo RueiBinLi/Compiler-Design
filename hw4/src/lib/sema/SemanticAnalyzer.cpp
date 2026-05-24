@@ -106,13 +106,6 @@ void SemanticAnalyzer::visit(VariableNode &p_variable) {
         kind = SymbolKind::variable;
     }
 
-    SymbolEntry variable_entry(
-        std::string(p_variable.getNameCString()),
-        kind,
-        m_symbol_manager.currentLevel(),
-        type,
-        attribute
-    );
     tryDeclarationSymbol(
         p_variable,
         std::string(p_variable.getNameCString()),
@@ -172,13 +165,6 @@ void SemanticAnalyzer::visit(FunctionNode &p_function) {
      */
     auto type = std::make_shared<PType>(*p_function.getReturnType());
     auto attribute = buildFunctionAttribute(p_function);
-    SymbolEntry function_entry(
-        std::string(p_function.getNameCString()),
-        SymbolKind::function,
-        m_symbol_manager.currentLevel(),
-        type,
-        attribute
-    );
     tryDeclarationSymbol(
         p_function,
         std::string(p_function.getNameCString()),
@@ -365,13 +351,6 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
 
     auto int_type = std::make_shared<PType>(
         PType::PrimitiveTypeEnum::kIntegerType
-    );
-    SymbolEntry loop_entry(
-        std::string(p_for.getLoopVarNameCString()),
-        SymbolKind::loop_var,
-        m_symbol_manager.currentLevel(),
-        int_type,
-        ""
     );
     tryDeclarationSymbol(
         p_for,
