@@ -230,6 +230,7 @@ void SemanticAnalyzer::visit(PrintNode &p_print) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_print.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(BinaryOperatorNode &p_bin_op) {
@@ -243,6 +244,7 @@ void SemanticAnalyzer::visit(BinaryOperatorNode &p_bin_op) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_bin_op.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(UnaryOperatorNode &p_un_op) {
@@ -256,6 +258,7 @@ void SemanticAnalyzer::visit(UnaryOperatorNode &p_un_op) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_un_op.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(FunctionInvocationNode &p_func_invocation) {
@@ -269,6 +272,7 @@ void SemanticAnalyzer::visit(FunctionInvocationNode &p_func_invocation) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_func_invocation.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
@@ -282,6 +286,38 @@ void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_variable_ref.visitChildNodes(*this);
+
+    std::string name = p_variable_ref.getNameCString();
+    SymbolEntry *entry = m_symbol_manager.lookup(name);
+    
+    if (entry == nullptr) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            SymbolRedeclarationError(
+                p_variable_ref.getLocation(),
+                name.c_str()
+            )
+        );
+        return;
+    }
+
+    if (entry->getKind() != SymbolKind::parameter &&
+        entry->getKind() != SymbolKind::variable &&
+        entry->getKind() != SymbolKind::loop_var &&
+        entry->getKind() != SymbolKind::constant
+    ) {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+            SymbolRedeclarationError(
+                p_variable_ref.getLocation(),
+                name.c_str()
+            )
+        );
+        return;
+    }
+
+    // For array
 }
 
 void SemanticAnalyzer::visit(AssignmentNode &p_assignment) {
@@ -295,6 +331,7 @@ void SemanticAnalyzer::visit(AssignmentNode &p_assignment) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_assignment.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(ReadNode &p_read) {
@@ -308,6 +345,7 @@ void SemanticAnalyzer::visit(ReadNode &p_read) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_read.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(IfNode &p_if) {
@@ -321,6 +359,7 @@ void SemanticAnalyzer::visit(IfNode &p_if) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_if.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(WhileNode &p_while) {
@@ -334,6 +373,7 @@ void SemanticAnalyzer::visit(WhileNode &p_while) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_while.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(ForNode &p_for) {
@@ -383,4 +423,5 @@ void SemanticAnalyzer::visit(ReturnNode &p_return) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    p_return.visitChildNodes(*this);
 }
