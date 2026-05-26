@@ -25,6 +25,10 @@ class BinaryOperatorNode final : public ExpressionNode {
         return kOpString[static_cast<size_t>(m_op)];
     }
 
+    Operator getOperator() const { return m_op; }
+    ExpressionNode *getLeftOperand() { return m_left_operand.get(); }
+    ExpressionNode *getRightOperand() { return m_right_operand.get(); }
+
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
 };

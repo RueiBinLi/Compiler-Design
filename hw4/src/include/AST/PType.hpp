@@ -33,6 +33,10 @@ class PType {
         m_dimensions = std::move(p_dims);
     }
 
+    std::vector<uint64_t> getDimensions() {
+        return m_dimensions;
+    }
+
     PrimitiveTypeEnum getPrimitiveType() const { return m_type; }
     const char *getPTypeCString() const;
 };

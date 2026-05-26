@@ -6,6 +6,65 @@
 
 #include <vector>
 
+namespace {
+    bool isScalar(PTypeSharedPtr type) {
+        return type != nullptr && 
+            type->getDimensions().empty();
+    }
+    
+    bool isIntegerType(PTypeSharedPtr type) {
+        return type != nullptr && isScalar(type) &&
+            type->getPrimitiveType() == PType::PrimitiveTypeEnum::kIntegerType;
+    }
+
+    bool isRealType(PTypeSharedPtr type) {
+        return type != nullptr && isScalar(type) &&
+            type->getPrimitiveType() == PType::PrimitiveTypeEnum::kRealType;
+    }
+
+    bool isNumericType(PTypeSharedPtr type) {
+        return type != nullptr && isScalar(type) &&
+            (type->getPrimitiveType() == PType::PrimitiveTypeEnum::kIntegerType ||
+             type->getPrimitiveType() == PType::PrimitiveTypeEnum::kRealType);
+    }
+
+    bool isBoolean(PTypeSharedPtr type) {
+        return type != nullptr && isScalar(type) &&
+            type->getPrimitiveType() == PType::PrimitiveTypeEnum::kBoolType;
+    }
+
+    bool isString(PTypeSharedPtr type) {
+        return type != nullptr && isScalar(type) &&
+            type->getPrimitiveType() == PType::PrimitiveTypeEnum::kStringType;
+    }
+
+    bool isArray(PTypeSharedPtr type) {
+        return type != nullptr &&
+            !type->getDimensions().empty();
+    }
+
+    bool isOpArithmetic(const BinaryOperatorNode &p_bin_op) {
+        return p_bin_op.getOperator() == Operator::kPlusOp ||
+            p_bin_op.getOperator() == Operator::kMinusOp ||
+            p_bin_op.getOperator() == Operator::kMultiplyOp ||
+            p_bin_op.getOperator() == Operator::kDivideOp;
+    }
+
+    bool isOpLogical(const BinaryOperatorNode &p_bin_op) {
+        return p_bin_op.getOperator() == Operator::kAndOp||
+            p_bin_op.getOperator() == Operator::kOrOp;
+    }
+
+    bool isOpRelational(const BinaryOperatorNode &p_bin_op) {
+        return p_bin_op.getOperator() == Operator::kLessOp ||
+            p_bin_op.getOperator() == Operator::kLessOrEqualOp ||
+            p_bin_op.getOperator() == Operator::kGreaterOp ||
+            p_bin_op.getOperator() == Operator::kGreaterOrEqualOp ||
+            p_bin_op.getOperator() == Operator::kEqualOp ||
+            p_bin_op.getOperator() == Operator::kNotEqualOp;
+    }
+}
+
 bool SemanticAnalyzer::tryDeclarationSymbol(
                                 const AstNode &node,
                                 const std::string &name,
@@ -130,6 +189,8 @@ void SemanticAnalyzer::visit(ConstantValueNode &p_constant_value) {
      * 4. Perform semantic analyses of this node.
      * 5. Pop the symbol table pushed at the 1st step.
      */
+    auto type = p_constant_value.getTypeSharedPtr();
+    p_constant_value.setInferredType(type);
 }
 
 std::string SemanticAnalyzer::buildFunctionAttribute(FunctionNode &p_function) {
@@ -245,6 +306,99 @@ void SemanticAnalyzer::visit(BinaryOperatorNode &p_bin_op) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     p_bin_op.visitChildNodes(*this);
+
+    auto left_type = p_bin_op.getLeftOperand()->getInferredType();
+    auto right_type = p_bin_op.getRightOperand()->getInferredType();
+    PTypeSharedPtr result_type = nullptr;
+
+    if (!left_type || !right_type) return;
+
+    // result type
+    if (isOpArithmetic(p_bin_op)) {
+        if (p_bin_op.getOperator() == Operator::kPlusOp && 
+            isString(left_type) && isString(right_type)) 
+        {
+            result_type = std::make_shared<PType>(
+                PType::PrimitiveTypeEnum::kStringType
+            );
+        } else {
+            if (!isNumericType(left_type) || !isNumericType(right_type)) {
+                m_has_semantic_error = true;
+                m_error_printer.print(
+                    InvalidBinaryOperandError(
+                        p_bin_op.getLocation(),
+                        p_bin_op.getOperator(),
+                        left_type.get(),
+                        right_type.get()
+                    )
+                );
+                return;
+            } else if (isRealType(left_type) || isRealType(right_type)) {
+                result_type = std::make_shared<PType>(
+                    PType::PrimitiveTypeEnum::kRealType
+                );
+            } else {
+                result_type = std::make_shared<PType>(
+                    PType::PrimitiveTypeEnum::kIntegerType
+                );
+            }
+        }
+    } else if (p_bin_op.getOperator() == Operator::kModOp) {
+        if (isIntegerType(left_type) && isIntegerType(right_type)) {
+            result_type = std::make_shared<PType>(
+                PType::PrimitiveTypeEnum::kIntegerType
+            );
+        } else {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+                InvalidBinaryOperandError(
+                    p_bin_op.getLocation(),
+                    p_bin_op.getOperator(),
+                    left_type.get(),
+                    right_type.get()
+                )
+            );
+            return;
+        }
+    } else if (isOpLogical(p_bin_op)) {
+        if (isBoolean(left_type) && isBoolean(right_type)) {
+            result_type = std::make_shared<PType>(
+                PType::PrimitiveTypeEnum::kBoolType
+            );
+        } else {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+                InvalidBinaryOperandError(
+                    p_bin_op.getLocation(),
+                    p_bin_op.getOperator(),
+                    left_type.get(),
+                    right_type.get()
+                )
+            );
+            return;
+        }
+    } else if (isOpRelational(p_bin_op)) {
+        if (isNumericType(left_type) && isNumericType(right_type)) {
+            result_type = std::make_shared<PType>(
+                PType::PrimitiveTypeEnum::kBoolType
+            );
+        } else {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+                InvalidBinaryOperandError(
+                    p_bin_op.getLocation(),
+                    p_bin_op.getOperator(),
+                    left_type.get(),
+                    right_type.get()
+                )
+            );
+            return;
+        }
+    }
+
+    if (result_type != nullptr) {
+        p_bin_op.setInferredType(result_type);
+    }
 }
 
 void SemanticAnalyzer::visit(UnaryOperatorNode &p_un_op) {
@@ -290,11 +444,11 @@ void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
 
     std::string name = p_variable_ref.getNameCString();
     SymbolEntry *entry = m_symbol_manager.lookup(name);
-    
+
     if (entry == nullptr) {
         m_has_semantic_error = true;
         m_error_printer.print(
-            SymbolRedeclarationError(
+            UndeclaredSymbolError(
                 p_variable_ref.getLocation(),
                 name.c_str()
             )
@@ -316,6 +470,8 @@ void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
         );
         return;
     }
+
+    p_variable_ref.setInferredType(entry->getType());
 
     // For array
 }
