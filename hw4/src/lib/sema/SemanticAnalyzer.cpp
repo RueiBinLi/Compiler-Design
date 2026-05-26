@@ -9,7 +9,11 @@
 namespace {
     bool isScalar(PTypeSharedPtr type) {
         return type != nullptr && 
-            type->getDimensions().empty();
+            type->getDimensions().empty() &&
+            (type->getPrimitiveType() == PType::PrimitiveTypeEnum::kIntegerType ||
+            type->getPrimitiveType() == PType::PrimitiveTypeEnum::kRealType ||
+            type->getPrimitiveType() == PType::PrimitiveTypeEnum::kBoolType ||
+            type->getPrimitiveType() == PType::PrimitiveTypeEnum::kStringType);
     }
     
     bool isIntegerType(PTypeSharedPtr type) {
@@ -337,6 +341,19 @@ void SemanticAnalyzer::visit(PrintNode &p_print) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     p_print.visitChildNodes(*this);
+
+    auto target_type = p_print.getTarget()->getInferredType();
+
+    if (target_type == nullptr) return;
+
+    if (!isScalar(target_type)) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            PrintOutNonScalarTypeError(
+                p_print.getTarget()->getLocation()
+            )
+        );
+    }
 }
 
 void SemanticAnalyzer::visit(BinaryOperatorNode &p_bin_op) {
