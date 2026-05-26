@@ -442,6 +442,34 @@ void SemanticAnalyzer::visit(FunctionInvocationNode &p_func_invocation) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     p_func_invocation.visitChildNodes(*this);
+
+    std::string func_name = p_func_invocation.getNameCString();
+    SymbolEntry *entry = m_symbol_manager.lookup(func_name);
+    auto type = entry->getType();
+
+    if (entry == nullptr) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            UndeclaredSymbolError(
+                p_func_invocation.getLocation(),
+                func_name.c_str()
+            )
+        );
+        return;
+    }
+
+    if (entry->getKind() != SymbolKind::function) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            NonFunctionSymbolError(
+                p_func_invocation.getLocation(),
+                func_name.c_str()
+            )
+        );
+        return;
+    }
+
+    p_func_invocation.setInferredType(type);
 }
 
 void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
