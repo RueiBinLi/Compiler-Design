@@ -183,6 +183,8 @@ void SemanticAnalyzer::visit(VariableNode &p_variable) {
                         p_variable.getNameCString()
                     )
                 );
+                auto *entry = m_symbol_manager.lookupLocal(p_variable.getNameCString());
+                if (entry != nullptr) entry->setHasError();
                 return;
             }
         }
@@ -474,8 +476,8 @@ void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
         entry->getKind() != SymbolKind::loop_var &&
         entry->getKind() != SymbolKind::constant
     ) {
-            m_has_semantic_error = true;
-            m_error_printer.print(
+        m_has_semantic_error = true;
+        m_error_printer.print(
             NonVariableSymbolError(
                 p_variable_ref.getLocation(),
                 name.c_str()
@@ -484,15 +486,54 @@ void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
         return;
     }
 
+    if (entry->hasError()) return;
+
     // For array
     auto type = entry->getType();
     if (isArray(type)) {
-        for (const auto dimension : type->getDimensions()) {
-            
+        for (const auto &index : p_variable_ref.getIndices()) {
+            auto index_type = index->getInferredType();
+            if (index_type == nullptr) {
+                return;
+            }
+            if (!isIntegerType(index_type)) {
+                m_has_semantic_error = true;
+                m_error_printer.print(
+                    NonIntegerArrayIndexError(
+                        index->getLocation()
+                    )
+                );
+                return;
+            }
         }
     }
 
-    p_variable_ref.setInferredType(entry->getType());
+    auto dimension_count = type->getDimensions().size();
+    auto index_count = p_variable_ref.getIndices().size();
+    if (index_count > dimension_count) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            OverArraySubscriptError(
+                p_variable_ref.getLocation(),
+                p_variable_ref.getNameCString()
+            )
+        );
+        return;
+    }
+
+    std::vector<uint64_t> remaining_dimensions;
+
+    for (size_t i = index_count; i < dimension_count; i++) {
+        remaining_dimensions.emplace_back(type->getDimensions()[i]);
+    }
+
+    auto result_type = std::make_shared<PType>(
+        type->getPrimitiveType()
+    );
+
+    result_type->setDimensions(remaining_dimensions);
+
+    p_variable_ref.setInferredType(result_type);
 }
 
 void SemanticAnalyzer::visit(AssignmentNode &p_assignment) {
