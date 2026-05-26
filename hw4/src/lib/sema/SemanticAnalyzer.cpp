@@ -173,9 +173,22 @@ void SemanticAnalyzer::visit(VariableNode &p_variable) {
         attribute
     );
 
-    p_variable.visitChildNodes(*this);
+    if (isArray(type)) {
+        for (auto dimension : type->getDimensions()) {
+            if (dimension <= 0) {
+                m_has_semantic_error = true;
+                m_error_printer.print(
+                    NonPositiveArrayDimensionError(
+                        p_variable.getLocation(),
+                        p_variable.getNameCString()
+                    )
+                );
+                return;
+            }
+        }
+    }
 
-    // semantic analysis
+    p_variable.visitChildNodes(*this);
 }
 
 void SemanticAnalyzer::visit(ConstantValueNode &p_constant_value) {
@@ -463,7 +476,7 @@ void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
     ) {
             m_has_semantic_error = true;
             m_error_printer.print(
-            SymbolRedeclarationError(
+            NonVariableSymbolError(
                 p_variable_ref.getLocation(),
                 name.c_str()
             )
@@ -471,9 +484,15 @@ void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
         return;
     }
 
-    p_variable_ref.setInferredType(entry->getType());
-
     // For array
+    auto type = entry->getType();
+    if (isArray(type)) {
+        for (const auto dimension : type->getDimensions()) {
+            
+        }
+    }
+
+    p_variable_ref.setInferredType(entry->getType());
 }
 
 void SemanticAnalyzer::visit(AssignmentNode &p_assignment) {
@@ -548,8 +567,10 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
     auto int_type = std::make_shared<PType>(
         PType::PrimitiveTypeEnum::kIntegerType
     );
+    auto loop_var_local = p_for.getLoopVarDecl();
+    auto loop_var_node = loop_var_local->getVariables()[0].get();
     tryDeclarationSymbol(
-        p_for,
+        *loop_var_node,
         std::string(p_for.getLoopVarNameCString()),
         SymbolKind::loop_var,
         int_type,
