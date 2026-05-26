@@ -63,6 +63,19 @@ namespace {
             p_bin_op.getOperator() == Operator::kEqualOp ||
             p_bin_op.getOperator() == Operator::kNotEqualOp;
     }
+
+    bool canPassArgument(PTypeSharedPtr arg_type, PTypeSharedPtr param_type) {
+        if (arg_type == nullptr || param_type == nullptr) {
+            return false;
+        } else if (arg_type->getPrimitiveType() == param_type->getPrimitiveType() &&
+            arg_type->getDimensions() == param_type->getDimensions()
+        ) {
+            return true;
+        } else if (isIntegerType(arg_type) && isRealType(param_type)) {
+            return true;
+        }
+        return false;
+    }
 }
 
 bool SemanticAnalyzer::tryDeclarationSymbol(
@@ -70,7 +83,8 @@ bool SemanticAnalyzer::tryDeclarationSymbol(
                                 const std::string &name,
                                 SymbolKind kind,
                                 PTypeSharedPtr type,
-                                const std::string &attribute
+                                const std::string &attribute,
+                                const std::vector<PTypeSharedPtr> &parameter_types
 ) {
     bool redeclared = false;
     
@@ -97,7 +111,8 @@ bool SemanticAnalyzer::tryDeclarationSymbol(
         kind,
         m_symbol_manager.currentLevel(),
         type,
-        attribute
+        attribute,
+        parameter_types
     );
 
     m_symbol_manager.addSymbol(entry);
@@ -228,6 +243,18 @@ std::string SemanticAnalyzer::buildFunctionAttribute(FunctionNode &p_function) {
     return result;
 }
 
+std::vector<PTypeSharedPtr> SemanticAnalyzer::buildFunctionParameterTypes(FunctionNode &p_function) {
+    std::vector<PTypeSharedPtr> parameter_types;
+
+    for (const auto &decl : p_function.getParameters()) {
+        for (const auto &var : decl->getVariables()) {
+            parameter_types.emplace_back(var->getTypePtr());
+        }
+    }
+
+    return parameter_types;
+}
+
 void SemanticAnalyzer::visit(FunctionNode &p_function) {
     /*
      * TODO:
@@ -241,12 +268,15 @@ void SemanticAnalyzer::visit(FunctionNode &p_function) {
      */
     auto type = std::make_shared<PType>(*p_function.getReturnType());
     auto attribute = buildFunctionAttribute(p_function);
+    auto parameter_types = buildFunctionParameterTypes(p_function);
+
     tryDeclarationSymbol(
         p_function,
         std::string(p_function.getNameCString()),
         SymbolKind::function,
         type,
-        attribute
+        attribute,
+        parameter_types
     );
 
     m_symbol_manager.pushScope();
@@ -477,7 +507,6 @@ void SemanticAnalyzer::visit(FunctionInvocationNode &p_func_invocation) {
 
     std::string func_name = p_func_invocation.getNameCString();
     SymbolEntry *entry = m_symbol_manager.lookup(func_name);
-    auto type = entry->getType();
 
     if (entry == nullptr) {
         m_has_semantic_error = true;
@@ -501,7 +530,48 @@ void SemanticAnalyzer::visit(FunctionInvocationNode &p_func_invocation) {
         return;
     }
 
-    p_func_invocation.setInferredType(type);
+    const auto &args = p_func_invocation.getArguments();
+    const auto &parameters = entry->getParameterTypes();
+
+    if (args.size() != parameters.size()) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            ArgumentNumberMismatchError(
+                p_func_invocation.getLocation(),
+                func_name.c_str()
+            )
+        );
+        return;
+    }
+
+    bool has_argument_error = false;
+
+    for (size_t i = 0; i < args.size(); i++) {
+        auto arg_type = args[i]->getInferredType();
+        auto param_type = parameters[i];
+        if (arg_type == nullptr) {
+            has_argument_error = true;
+            continue;
+        }
+        if (canPassArgument(arg_type, param_type)) {
+            continue;
+        }
+
+        m_has_semantic_error = true;
+        has_argument_error = true;
+        m_error_printer.print(
+            IncompatibleArgumentTypeError(
+                args[i]->getLocation(),
+                param_type.get(),
+                arg_type.get()
+            )
+        );
+    }
+
+    auto type = entry->getType();
+    if (!has_argument_error) {
+        p_func_invocation.setInferredType(type);
+    }
 }
 
 void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
