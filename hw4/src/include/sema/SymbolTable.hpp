@@ -28,8 +28,10 @@ class SymbolEntry {
                     int level,
                     PTypeSharedPtr type,
                     const std::string &attribute,
+                    const std::vector<PTypeSharedPtr> &parameter_types = {},
                     bool has_error = false)
-            : m_name(name), m_kind(kind), m_level(level), m_type(type), m_attribute(attribute), m_has_error(has_error) {}
+            : m_name(name), m_kind(kind), m_level(level), m_type(type), 
+            m_attribute(attribute), m_has_error(has_error), m_parameter_types(parameter_types) {}
 
         std::string getName() const;
         SymbolKind getKind() const;
@@ -45,6 +47,8 @@ class SymbolEntry {
             return m_has_error;
         }
 
+        const std::vector<PTypeSharedPtr> &getParameterTypes() const { return m_parameter_types; }
+
     private:
         std::string m_name;
         SymbolKind m_kind;
@@ -53,6 +57,7 @@ class SymbolEntry {
         std::string m_attribute;
 
         bool m_has_error = false;
+        std::vector<PTypeSharedPtr> m_parameter_types;
 };
 
 class SymbolTable {

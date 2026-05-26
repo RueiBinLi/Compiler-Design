@@ -38,12 +38,14 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     void visit(ReturnNode &p_return) override;
 
     std::string buildFunctionAttribute(FunctionNode &p_function);
+    std::vector<PTypeSharedPtr> buildFunctionParameterTypes(FunctionNode &p_function);
     bool tryDeclarationSymbol(
         const AstNode &node,
         const std::string &name,
         SymbolKind kind,
         PTypeSharedPtr type,
-        const std::string &attribute
+        const std::string &attribute,
+        const std::vector<PTypeSharedPtr> &parameter_types = {}
     );
     bool hasSemanticError() const { return m_has_semantic_error; }
 };
