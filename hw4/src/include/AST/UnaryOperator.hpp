@@ -21,6 +21,8 @@ class UnaryOperatorNode final : public ExpressionNode {
     const char *getOpCString() const {
         return kOpString[static_cast<size_t>(m_op)];
     }
+    const Operator &getOperator() const { return m_op; }
+    const ExpressionNode *getOperand() const { return m_operand.get(); }
 
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
