@@ -428,6 +428,38 @@ void SemanticAnalyzer::visit(UnaryOperatorNode &p_un_op) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     p_un_op.visitChildNodes(*this);
+
+    auto type = p_un_op.getOperand()->getInferredType();
+
+    if (!type) return;
+
+    if (p_un_op.getOperator() == Operator::kNegOp) {
+        if (!isNumericType(type)) {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+                InvalidUnaryOperandError(
+                    p_un_op.getLocation(),
+                    p_un_op.getOperator(),
+                    type.get()
+                )
+            );
+            return;
+        }
+    } else if (p_un_op.getOperator() == Operator::kNotOp) {
+        if (!isBoolean(type)) {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+                InvalidUnaryOperandError(
+                    p_un_op.getLocation(),
+                    p_un_op.getOperator(),
+                    type.get()
+                )
+            );
+            return;
+        }
+    }
+
+    p_un_op.setInferredType(type);
 }
 
 void SemanticAnalyzer::visit(FunctionInvocationNode &p_func_invocation) {
