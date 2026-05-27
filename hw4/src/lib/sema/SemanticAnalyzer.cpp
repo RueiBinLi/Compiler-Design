@@ -814,6 +814,20 @@ void SemanticAnalyzer::visit(IfNode &p_if) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     p_if.visitChildNodes(*this);
+
+    const auto condition = p_if.getCondition();
+    const auto condition_type = condition->getInferredType();
+    if (condition_type == nullptr) return;
+
+    if (!isBoolean(condition_type)) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            NonBooleanConditionError(
+                condition->getLocation()
+            )
+        );
+        return;
+    }
 }
 
 void SemanticAnalyzer::visit(WhileNode &p_while) {
@@ -828,6 +842,20 @@ void SemanticAnalyzer::visit(WhileNode &p_while) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     p_while.visitChildNodes(*this);
+
+    const auto condition = p_while.getCondition();
+    const auto condition_type = condition->getInferredType();
+    if (condition_type == nullptr) return;
+
+    if (!isBoolean(condition_type)) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            NonBooleanConditionError(
+                condition->getLocation()
+            )
+        );
+        return;
+    }
 }
 
 void SemanticAnalyzer::visit(ForNode &p_for) {
