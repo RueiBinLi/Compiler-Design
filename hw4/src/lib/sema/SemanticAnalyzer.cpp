@@ -883,6 +883,25 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
         int_type,
         ""
     );
+
+    auto init_expr = p_for.getInitStmt()->getExpr();
+    auto end_expr = p_for.getEndCondition();
+    auto lower_bound = dynamic_cast<const ConstantValueNode*>(init_expr);
+    auto upper_bound = dynamic_cast<const ConstantValueNode*>(end_expr);
+
+    if (lower_bound == nullptr || upper_bound == nullptr) return;
+
+    auto lower_value = lower_bound->getIntegerValue();
+    auto upper_value = upper_bound->getIntegerValue();
+
+    if (lower_value >= upper_value) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            NonIncrementalLoopVariableError(
+                p_for.getLocation()
+            )
+        );
+    }
     
     // Visit each of part, otherwise loop_var_decl will be visited twice
     m_in_loop_var_initialization = true;
