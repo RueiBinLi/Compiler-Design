@@ -180,7 +180,9 @@ void SemanticAnalyzer::visit(ProgramNode &p_program) {
 
     // semantic analyzer
 
-    m_symbol_manager.currentScope().dump();
+    if (m_dump_symbol_table) {
+        m_symbol_manager.currentScope().dump();
+    }
     m_symbol_manager.popScope();
 }
 
@@ -302,7 +304,7 @@ void SemanticAnalyzer::visit(FunctionNode &p_function) {
     auto attribute = buildFunctionAttribute(p_function);
     auto parameter_types = buildFunctionParameterTypes(p_function);
 
-    tryDeclarationSymbol(
+    bool declared = tryDeclarationSymbol(
         p_function,
         std::string(p_function.getNameCString()),
         SymbolKind::function,
@@ -314,25 +316,26 @@ void SemanticAnalyzer::visit(FunctionNode &p_function) {
     m_symbol_manager.pushScope();
 
     m_in_function_parameter = true;
-
     for (const auto &param_decl : p_function.getParameters()) {
         param_decl->accept(*this);
     }
-    
     m_in_function_parameter = false;
 
-    m_skip_next_compound_scope = true;
+    if (p_function.getBody() != nullptr) {
+        m_skip_next_compound_scope = true;
+        auto old_return_type = m_current_function_return_type;
+        m_current_function_return_type = std::make_shared<PType>(*p_function.getReturnType());
 
-    auto old_return_type = m_current_function_return_type;
-    m_current_function_return_type = std::make_shared<PType>(*p_function.getReturnType());
+        p_function.getBody()->accept(*this);
 
-    p_function.getBody()->accept(*this);
-
-    m_current_function_return_type = old_return_type;
+        m_current_function_return_type = old_return_type;
+    }
 
     // semantic analysis
 
-    m_symbol_manager.currentScope().dump();
+    if (m_dump_symbol_table) {
+        m_symbol_manager.currentScope().dump();
+    }
     m_symbol_manager.popScope();
 }
 
@@ -359,7 +362,9 @@ void SemanticAnalyzer::visit(CompoundStatementNode &p_compound_statement) {
 
     // semantic analysis
 
-    m_symbol_manager.currentScope().dump();
+    if (m_dump_symbol_table) {
+        m_symbol_manager.currentScope().dump();
+    }
     m_symbol_manager.popScope();
 }
 
@@ -944,7 +949,9 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
     p_for.getEndCondition()->accept(*this);
     p_for.getBody()->accept(*this);
 
-    m_symbol_manager.currentScope().dump();
+    if (m_dump_symbol_table) {
+        m_symbol_manager.currentScope().dump();
+    }
     m_symbol_manager.popScope();
 }
 
