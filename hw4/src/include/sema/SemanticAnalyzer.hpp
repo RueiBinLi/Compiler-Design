@@ -16,6 +16,7 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     bool m_has_semantic_error = false;
     bool m_in_loop_var_initialization = false;
     PTypeSharedPtr m_current_function_return_type = nullptr;
+    bool m_dump_symbol_table = true;
 
   public:
     ~SemanticAnalyzer() = default;
@@ -50,6 +51,8 @@ class SemanticAnalyzer final : public AstNodeVisitor {
         const std::vector<PTypeSharedPtr> &parameter_types = {}
     );
     bool hasSemanticError() const { return m_has_semantic_error; }
+    explicit SemanticAnalyzer(bool dump_symbol_table)
+      : m_dump_symbol_table(dump_symbol_table) {}
 };
 
 #endif
