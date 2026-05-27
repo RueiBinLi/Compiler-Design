@@ -695,6 +695,69 @@ void SemanticAnalyzer::visit(AssignmentNode &p_assignment) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     p_assignment.visitChildNodes(*this);
+
+    const auto Lvalue = p_assignment.getLvalue();
+    const auto Lvalue_type = Lvalue->getInferredType();
+    if (Lvalue_type == nullptr) return;
+
+    std::string name = Lvalue->getNameCString();
+    SymbolEntry *entry = m_symbol_manager.lookup(name);
+    if (entry == nullptr) return;
+    SymbolKind entry_kind = entry->getKind();
+
+    if (isArray(Lvalue_type)) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            AssignToArrayTypeError(
+                Lvalue->getLocation()
+            )
+        );
+        return;
+    } else if (entry_kind == SymbolKind::constant) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            AssignToConstantError(
+                Lvalue->getLocation(),
+                Lvalue->getNameCString()
+            )
+        );
+        return;
+    } else if (entry_kind == SymbolKind::loop_var && !m_in_loop_var_initialization) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            AssignToLoopVarError(
+                Lvalue->getLocation()
+            )
+        );
+        return;
+    }
+
+    const auto expr = p_assignment.getExpr();
+    const auto expr_type = expr->getInferredType();
+    if (expr_type == nullptr) return;
+
+    if (isArray(expr_type)) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            AssignByArrayTypeError(
+                expr->getLocation()
+            )
+        );
+        return;
+    } else if (Lvalue_type->getPrimitiveType() != expr_type->getPrimitiveType()) {
+        if (isRealType(Lvalue_type) && isIntegerType(expr_type)) {
+            return;
+        } else {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+                IncompatibleAssignmentError(
+                    p_assignment.getLocation(),
+                    Lvalue_type.get(),
+                    expr_type.get()
+                )
+            );
+        }
+    }
 }
 
 void SemanticAnalyzer::visit(ReadNode &p_read) {
@@ -794,12 +857,11 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
     );
     
     // Visit each of part, otherwise loop_var_decl will be visited twice
+    m_in_loop_var_initialization = true;
     p_for.getInitStmt()->accept(*this);
+    m_in_loop_var_initialization = false;
     p_for.getEndCondition()->accept(*this);
     p_for.getBody()->accept(*this);
-
-    // semantic analysis
-
 
     m_symbol_manager.currentScope().dump();
     m_symbol_manager.popScope();
