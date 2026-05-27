@@ -709,6 +709,34 @@ void SemanticAnalyzer::visit(ReadNode &p_read) {
      * 5. Pop the symbol table pushed at the 1st step.
      */
     p_read.visitChildNodes(*this);
+
+    const auto target = p_read.getTarget();
+    std::string name = target->getNameCString();
+    SymbolEntry *entry = m_symbol_manager.lookup(name);
+
+    if (entry == nullptr) return;
+
+    auto target_type = target->getInferredType();
+    if (target_type == nullptr) return;
+    if (!isScalar(target_type)) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            ReadToNonScalarTypeError(
+                target->getLocation()
+            )
+        );
+        return;
+    }
+    
+    SymbolKind target_kind = entry->getKind();
+    if (target_kind == SymbolKind::constant || target_kind == SymbolKind::loop_var) {
+        m_has_semantic_error = true;
+        m_error_printer.print(
+            ReadToConstantOrLoopVarError(
+                target->getLocation()
+            )
+        );
+    }
 }
 
 void SemanticAnalyzer::visit(IfNode &p_if) {
