@@ -14,6 +14,7 @@ class SemanticAnalyzer final : public AstNodeVisitor {
     bool m_skip_next_compound_scope = false;
     bool m_in_function_parameter = false;
     bool m_has_semantic_error = false;
+    bool m_in_loop_var_initialization = false;
 
   public:
     ~SemanticAnalyzer() = default;
