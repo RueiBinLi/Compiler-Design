@@ -18,6 +18,8 @@ class WhileNode final : public AstNode {
               ExpressionNode *p_condition, CompoundStatementNode *p_body)
         : AstNode{line, col}, m_condition(p_condition), m_body(p_body){}
 
+    const ExpressionNode *getConditino() const { return m_condition.get(); }
+
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
 };
