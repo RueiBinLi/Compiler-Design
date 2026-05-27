@@ -29,6 +29,7 @@ char current_line[MAX_LINE_LEN];
 
 static uint32_t opt_src = 1;
 static uint32_t opt_tok = 1;
+uint32_t opt_dump = 1;
 static char string_literal[MAX_LINE_LEN];
 
 static void updateCurrentLine(const char *source);
@@ -177,7 +178,7 @@ nonzero_float ({nonzero_integer}\.(0|[0-9]*[1-9]))|(0\.([0-9]*[1-9]))
 [ \t\n]+ { }
 
     /* Pseudocomment */
-"//&"[ST][+-].* {
+"//&"[STD][+-].* {
     char option = yytext[3];
     switch (option) {
     case 'S':
@@ -186,6 +187,9 @@ nonzero_float ({nonzero_integer}\.(0|[0-9]*[1-9]))|(0\.([0-9]*[1-9]))
     case 'T':
         opt_tok = (yytext[4] == '+') ? 1 : 0;
         break;
+    case 'D':
+        opt_dump = (yytext[4] == '+') ? 1 : 0;
+        break;   
     }
 }
 

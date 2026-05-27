@@ -43,6 +43,7 @@ extern int32_t line_num;    /* declared in scanner.l */
 extern char current_line[]; /* declared in scanner.l */
 extern FILE *yyin;          /* declared by lex */
 extern char *yytext;        /* declared by lex */
+extern uint32_t opt_dump;
 
 static AstNode *root;
 
@@ -777,7 +778,7 @@ int main(int argc, const char *argv[]) {
         root->accept(ast_dumper);
     }
 
-    SemanticAnalyzer sema_analyzer;
+    SemanticAnalyzer sema_analyzer(opt_dump);
     root->accept(sema_analyzer);
 
     // TODO: do not print this if there's any semantic error
