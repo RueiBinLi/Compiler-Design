@@ -26,6 +26,8 @@ class ConstantValueNode final : public ExpressionNode {
         return m_constant_ptr->getConstantValueCString();
     }
 
+    int64_t getIntegerValue() const { return m_constant_ptr->getConstantValue().integer; }
+
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
 };
 

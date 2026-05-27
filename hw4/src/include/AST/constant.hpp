@@ -31,6 +31,8 @@ class Constant {
     Constant(const PTypeSharedPtr &p_type, const ConstantValue value)
         : m_type(p_type), m_value(value) {}
 
+    const ConstantValue &getConstantValue() const { return m_value; }
+
     const PTypeSharedPtr &getTypeSharedPtr() const { return m_type; }
     const char *getConstantValueCString() const;
 };
