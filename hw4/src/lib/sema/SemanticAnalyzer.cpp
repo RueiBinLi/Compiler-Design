@@ -214,13 +214,15 @@ void SemanticAnalyzer::visit(VariableNode &p_variable) {
         kind = SymbolKind::variable;
     }
 
-    tryDeclarationSymbol(
+    bool declared = tryDeclarationSymbol(
         p_variable,
         std::string(p_variable.getNameCString()),
         kind,
         type,
         attribute
     );
+
+    if (!declared) return;
 
     if (isArray(type)) {
         for (auto dimension : type->getDimensions()) {
@@ -585,6 +587,7 @@ void SemanticAnalyzer::visit(FunctionInvocationNode &p_func_invocation) {
         );
         return;
     }
+    
 
     const auto &args = p_func_invocation.getArguments();
     const auto &parameters = entry->getParameterTypes();
@@ -609,19 +612,17 @@ void SemanticAnalyzer::visit(FunctionInvocationNode &p_func_invocation) {
             has_argument_error = true;
             continue;
         }
-        if (canPassArgument(arg_type, param_type)) {
-            continue;
+        if (!canPassArgument(arg_type, param_type)) {
+            m_has_semantic_error = true;
+            has_argument_error = true;
+            m_error_printer.print(
+                IncompatibleArgumentTypeError(
+                    args[i]->getLocation(),
+                    param_type.get(),
+                    arg_type.get()
+                )
+            );
         }
-
-        m_has_semantic_error = true;
-        has_argument_error = true;
-        m_error_printer.print(
-            IncompatibleArgumentTypeError(
-                args[i]->getLocation(),
-                param_type.get(),
-                arg_type.get()
-            )
-        );
     }
 
     auto type = entry->getType();
@@ -676,21 +677,19 @@ void SemanticAnalyzer::visit(VariableReferenceNode &p_variable_ref) {
 
     // For array
     auto type = entry->getType();
-    if (isArray(type)) {
-        for (const auto &index : p_variable_ref.getIndices()) {
-            auto index_type = index->getInferredType();
-            if (index_type == nullptr) {
-                return;
-            }
-            if (!isIntegerType(index_type)) {
-                m_has_semantic_error = true;
-                m_error_printer.print(
-                    NonIntegerArrayIndexError(
-                        index->getLocation()
-                    )
-                );
-                return;
-            }
+    for (const auto &index : p_variable_ref.getIndices()) {
+        auto index_type = index->getInferredType();
+        if (index_type == nullptr) {
+            return;
+        }
+        if (!isIntegerType(index_type)) {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+                NonIntegerArrayIndexError(
+                    index->getLocation()
+                )
+            );
+            return;
         }
     }
 
@@ -928,18 +927,18 @@ void SemanticAnalyzer::visit(ForNode &p_for) {
     auto lower_bound = dynamic_cast<const ConstantValueNode*>(init_expr);
     auto upper_bound = dynamic_cast<const ConstantValueNode*>(end_expr);
 
-    if (lower_bound == nullptr || upper_bound == nullptr) return;
+    if (lower_bound != nullptr && upper_bound != nullptr) {
+        auto lower_value = lower_bound->getIntegerValue();
+        auto upper_value = upper_bound->getIntegerValue();
 
-    auto lower_value = lower_bound->getIntegerValue();
-    auto upper_value = upper_bound->getIntegerValue();
-
-    if (lower_value >= upper_value) {
-        m_has_semantic_error = true;
-        m_error_printer.print(
-            NonIncrementalLoopVariableError(
-                p_for.getLocation()
-            )
-        );
+        if (lower_value >= upper_value) {
+            m_has_semantic_error = true;
+            m_error_printer.print(
+                NonIncrementalLoopVariableError(
+                    p_for.getLocation()
+                )
+            );
+        }
     }
     
     // Visit each of part, otherwise loop_var_decl will be visited twice
@@ -968,13 +967,9 @@ void SemanticAnalyzer::visit(ReturnNode &p_return) {
      */
     p_return.visitChildNodes(*this);
 
-    auto return_value = p_return.getRetureValue();
-    auto actual_type = return_value->getInferredType();
-    if (actual_type == nullptr) return;
-
     auto expected_type = m_current_function_return_type;
     if (expected_type == nullptr) return;
-    
+
     if (expected_type != nullptr && isVoidType(expected_type)) {
         m_has_semantic_error = true;
         m_error_printer.print(
@@ -984,6 +979,11 @@ void SemanticAnalyzer::visit(ReturnNode &p_return) {
         );
         return;
     }
+
+    auto return_value = p_return.getRetureValue();
+    auto actual_type = return_value->getInferredType();
+    if (actual_type == nullptr) return;
+
 
     if (!canReturn(expected_type, actual_type)) {
         m_has_semantic_error = true;
