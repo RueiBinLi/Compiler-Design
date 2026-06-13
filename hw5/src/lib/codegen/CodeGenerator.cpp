@@ -16,6 +16,39 @@
 #include <unordered_map>
 #include <utility>
 
+namespace {
+    static void dumpInstructions(FILE *p_out_file, const char *format, ...) {
+        va_list args;
+        va_start(args, format);
+        vfprintf(p_out_file, format, args);
+        va_end(args);
+    }
+
+    static void emitFunctionHeader(FILE *p_out_file, const char *name) {
+        dumpInstructions(p_out_file, 
+            "   .globl %s\n"
+            "   .type %s, @function\n"
+            "%s:\n", name, name, name);
+    }
+
+    static void emitFunctionPrologue(FILE *p_out_file) {
+        dumpInstructions(p_out_file,
+            "   addi sp, sp, -128\n"
+            "   sw ra, 124(sp)\n"
+            "   sw s0, 120(sp)\n"
+            "   addi s0, sp, 128\n");
+    }
+
+    static void emitFunctionEpilogue(FILE *p_out_file, const char *name) {
+        dumpInstructions(p_out_file,
+            "   lw ra, 124(sp)\n"
+            "   lw s0, 120(sp)\n"
+            "   addi sp, sp, 128\n"
+            "   jr ra\n"
+            "   .size %s, .-%s\n", name, name);
+    }
+}
+
 CodeGenerator::CodeGenerator(const std::string &source_file_name,
                              const std::string &save_path,
                              std::unordered_map<SemanticAnalyzer::AstNodeAddr,
@@ -42,13 +75,6 @@ CodeGenerator::CodeGenerator(const std::string &source_file_name,
     assert(m_output_file.get() && "Failed to open output file");
 }
 
-static void dumpInstructions(FILE *p_out_file, const char *format, ...) {
-    va_list args;
-    va_start(args, format);
-    vfprintf(p_out_file, format, args);
-    va_end(args);
-}
-
 void CodeGenerator::visit(ProgramNode &p_program) {
     // Generate RISC-V instructions for program header
     // clang-format off
@@ -72,7 +98,12 @@ void CodeGenerator::visit(ProgramNode &p_program) {
     for_each(p_program.getFuncNodes().begin(), p_program.getFuncNodes().end(),
              visit_ast_node);
 
+    emitFunctionHeader(m_output_file.get(), "main");
+    emitFunctionPrologue(m_output_file.get());
+
     const_cast<CompoundStatementNode &>(p_program.getBody()).accept(*this);
+
+    emitFunctionEpilogue(m_output_file.get(), "main");
 
     m_symbol_manager.popScope();
 }
