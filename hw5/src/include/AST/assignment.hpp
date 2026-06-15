@@ -21,6 +21,9 @@ class AssignmentNode final : public AstNode {
     const VariableReferenceNode &getLvalue() const { return *m_lvalue.get(); }
     const ExpressionNode &getExpr() const { return *m_expr.get(); }
 
+    VariableReferenceNode &getLvalue() { return *m_lvalue; }
+    ExpressionNode &getExpr() { return *m_expr; }
+
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
 };
