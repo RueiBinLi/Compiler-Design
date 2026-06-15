@@ -201,7 +201,20 @@ void CodeGenerator::visit(CompoundStatementNode &p_compound_statement) {
     m_symbol_manager.popScope();
 }
 
-void CodeGenerator::visit(PrintNode &p_print) {}
+void CodeGenerator::visit(PrintNode &p_print) {
+
+    bool old = m_is_lhs;
+
+    auto &expr = p_print.getTarget();
+    m_is_lhs = false;
+    expr.accept(*this);
+
+    m_is_lhs = old;
+
+    emitPop(m_output_file.get(), "a0");
+    dumpInstructions(m_output_file.get(),
+        "   jal ra, printInt\n");
+}
 
 void CodeGenerator::visit(BinaryOperatorNode &p_bin_op) {}
 
