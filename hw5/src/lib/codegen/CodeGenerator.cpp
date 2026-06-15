@@ -50,8 +50,15 @@ namespace {
 
     static void emitPush(FILE *p_out_file) {
         dumpInstructions(p_out_file,
-            "   addi, sp, sp, -4\n"
+            "   addi sp, sp, -4\n"
             "   sw t0, 0(sp)\n");
+    }
+
+    static void emitPop(FILE *p_out_file, const char *name) {
+        dumpInstructions(p_out_file,
+            "   lw %s, 0(sp)\n"
+            "   addi sp, sp, 4\n",
+            name);
     }
 }
 
@@ -96,9 +103,6 @@ void CodeGenerator::visit(ProgramNode &p_program) {
     m_symbol_manager.pushScope(
         std::move(m_symbol_table_of_scoping_nodes.at(&p_program)));
 
-    m_next_local_offset = -12;
-    m_local_offsets.clear();
-
     auto visit_ast_node = [&](auto &ast_node) { ast_node->accept(*this); };
     m_in_global_scope = true;
     for_each(p_program.getDeclNodes().begin(), p_program.getDeclNodes().end(),
@@ -114,6 +118,8 @@ void CodeGenerator::visit(ProgramNode &p_program) {
         ".section    .text\n"
         "    .align 2\n");
 
+    m_next_local_offset = -12;
+    m_local_offsets.clear();
     emitFunctionHeader(m_output_file.get(), "main");
     emitFunctionPrologue(m_output_file.get());
 
@@ -166,7 +172,13 @@ void CodeGenerator::visit(VariableNode &p_variable) {
     }
 }
 
-void CodeGenerator::visit(ConstantValueNode &p_constant_value) {}
+void CodeGenerator::visit(ConstantValueNode &p_constant_value) {
+    dumpInstructions(m_output_file.get(),
+        "   li t0, %s\n",
+        p_constant_value.getConstantValueCString());
+    
+    emitPush(m_output_file.get());
+}
 
 void CodeGenerator::visit(FunctionNode &p_function) {
     // Reconstruct the scope for looking up the symbol entry.
@@ -197,9 +209,63 @@ void CodeGenerator::visit(UnaryOperatorNode &p_un_op) {}
 
 void CodeGenerator::visit(FunctionInvocationNode &p_func_invocation) {}
 
-void CodeGenerator::visit(VariableReferenceNode &p_variable_ref) {}
+void CodeGenerator::visit(VariableReferenceNode &p_variable_ref) {
+    auto entry = m_symbol_manager.lookup(
+        p_variable_ref.getNameCString()
+    );
+    if (entry == nullptr) return;
 
-void CodeGenerator::visit(AssignmentNode &p_assignment) {}
+    const char *name = entry->getNameCString();
+    auto it = m_local_offsets.find(entry);
+    
+    if (it != m_local_offsets.end()) {
+        int offset = it->second; 
+        if (m_is_lhs) { // Address
+            dumpInstructions(m_output_file.get(),
+                "   addi t0, s0, %d\n",
+                offset);
+            emitPush(m_output_file.get());
+        } else { // value
+            dumpInstructions(m_output_file.get(),
+                "   lw t0, %d(s0)\n",
+                offset);
+            emitPush(m_output_file.get());
+        }
+    } else {
+        if (m_is_lhs) {
+            dumpInstructions(m_output_file.get(),
+                "   la t0, %s\n",
+                name);
+            emitPush(m_output_file.get());
+        } else {
+            dumpInstructions(m_output_file.get(),
+                "   la t0, %s\n"
+                "   lw t0, 0(t0)\n",
+                name);
+            emitPush(m_output_file.get());
+        }
+    }
+}
+
+void CodeGenerator::visit(AssignmentNode &p_assignment) {
+    auto &Lvalue = p_assignment.getLvalue();
+    auto &expr = p_assignment.getExpr();
+
+    bool old = m_is_lhs;
+
+    m_is_lhs = true;
+    Lvalue.accept(*this);
+    
+    m_is_lhs = false;
+    expr.accept(*this);
+
+    m_is_lhs = old;
+    
+    emitPop(m_output_file.get(), "t0");
+    emitPop(m_output_file.get(), "t1");
+    dumpInstructions(m_output_file.get(),
+        "   sw t0, 0(t1)\n");
+}
 
 void CodeGenerator::visit(ReadNode &p_read) {}
 
