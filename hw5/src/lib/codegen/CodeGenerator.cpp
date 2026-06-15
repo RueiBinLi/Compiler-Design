@@ -47,6 +47,12 @@ namespace {
             "   jr ra\n"
             "   .size %s, .-%s\n", name, name);
     }
+
+    static void emitPush(FILE *p_out_file) {
+        dumpInstructions(p_out_file,
+            "   addi, sp, sp, -4\n"
+            "   sw t0, 0(sp)\n");
+    }
 }
 
 CodeGenerator::CodeGenerator(const std::string &source_file_name,
@@ -80,9 +86,7 @@ void CodeGenerator::visit(ProgramNode &p_program) {
     // clang-format off
     constexpr const char *const riscv_assembly_file_prologue =
         "    .file \"%s\"\n"
-        "    .option nopic\n"
-        ".section    .text\n"
-        "    .align 2\n";
+        "    .option nopic\n";
     // clang-format on
     dumpInstructions(m_output_file.get(), riscv_assembly_file_prologue,
                      m_source_file_path.c_str());
@@ -92,11 +96,23 @@ void CodeGenerator::visit(ProgramNode &p_program) {
     m_symbol_manager.pushScope(
         std::move(m_symbol_table_of_scoping_nodes.at(&p_program)));
 
+    m_next_local_offset = -12;
+    m_local_offsets.clear();
+
     auto visit_ast_node = [&](auto &ast_node) { ast_node->accept(*this); };
+    m_in_global_scope = true;
     for_each(p_program.getDeclNodes().begin(), p_program.getDeclNodes().end(),
              visit_ast_node);
+    m_in_global_scope = false;
+
+    m_next_local_offset = -12;
+    m_local_offsets.clear();
     for_each(p_program.getFuncNodes().begin(), p_program.getFuncNodes().end(),
              visit_ast_node);
+
+    dumpInstructions(m_output_file.get(),
+        ".section    .text\n"
+        "    .align 2\n");
 
     emitFunctionHeader(m_output_file.get(), "main");
     emitFunctionPrologue(m_output_file.get());
@@ -108,9 +124,47 @@ void CodeGenerator::visit(ProgramNode &p_program) {
     m_symbol_manager.popScope();
 }
 
-void CodeGenerator::visit(DeclNode &p_decl) {}
+void CodeGenerator::visit(DeclNode &p_decl) {
+    p_decl.visitChildNodes(*this);
+}
 
-void CodeGenerator::visit(VariableNode &p_variable) {}
+void CodeGenerator::visit(VariableNode &p_variable) {
+    auto entry = m_symbol_manager.lookup(
+        p_variable.getNameCString()
+    );
+    if (entry == nullptr) return;
+
+    const char *name = p_variable.getNameCString();
+
+    if (m_in_global_scope) {
+        if (entry->getKind() == SymbolEntry::KindEnum::kVariableKind) {
+            dumpInstructions(m_output_file.get(),
+                ".comm %s, 4, 4\n", name);
+        } else if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
+            const char *value = p_variable.getConstantPtr()->getConstantValueCString();
+            dumpInstructions(m_output_file.get(),
+                ".section   .rodata\n"
+                "   .align 2\n"
+                "   .globl %s\n"
+                "   .type %s, @object\n"
+                "%s:\n"
+                "   .word %s\n",
+                name, name, name, value);
+        }
+    } else {
+        int offset = m_next_local_offset;
+        m_local_offsets[entry] = offset;
+        m_next_local_offset -= 4;
+
+        if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
+            const char *value = p_variable.getConstantPtr()->getConstantValueCString();
+            dumpInstructions(m_output_file.get(),
+                "   li t0, %s\n"
+                "   sw t0, %d(s0)\n",
+                value, offset);
+        }
+    }
+}
 
 void CodeGenerator::visit(ConstantValueNode &p_constant_value) {}
 

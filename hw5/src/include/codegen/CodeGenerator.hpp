@@ -19,6 +19,9 @@ class CodeGenerator final : public AstNodeVisitor {
         m_symbol_table_of_scoping_nodes;
     /// NOTE: `FILE` cannot be simply deleted by `delete`, so we need a custom deleter.
     std::unique_ptr<FILE, decltype(&fclose)> m_output_file{nullptr, &fclose};
+    bool m_in_global_scope = false;
+    int m_next_local_offset = -12;
+    std::unordered_map<const SymbolEntry *, int> m_local_offsets;
 
   public:
     ~CodeGenerator() = default;
