@@ -60,6 +60,12 @@ namespace {
             "   addi sp, sp, 4\n",
             name);
     }
+
+    static void emitBinaryOperator(FILE *p_out_file, const char *op) {
+        dumpInstructions(p_out_file,
+            "   %s t0, t1, t0\n",
+            op);
+    }
 }
 
 CodeGenerator::CodeGenerator(const std::string &source_file_name,
@@ -216,7 +222,34 @@ void CodeGenerator::visit(PrintNode &p_print) {
         "   jal ra, printInt\n");
 }
 
-void CodeGenerator::visit(BinaryOperatorNode &p_bin_op) {}
+void CodeGenerator::visit(BinaryOperatorNode &p_bin_op) {
+    bool old = m_is_lhs;
+    m_is_lhs = false;
+    ExpressionNode &left_operand = p_bin_op.getLeftOperand();
+    ExpressionNode &right_operand = p_bin_op.getRightOperand();
+    std::string op = p_bin_op.getOpCString();
+    left_operand.accept(*this);
+    right_operand.accept(*this);
+
+    emitPop(m_output_file.get(), "t0");
+    emitPop(m_output_file.get(), "t1");
+
+    if (op == "+") {
+        emitBinaryOperator(m_output_file.get(), "add");
+    } else if (op == "-") {
+        emitBinaryOperator(m_output_file.get(), "sub");
+    } else if (op == "*") {
+        emitBinaryOperator(m_output_file.get(), "mul");
+    } else if (op == "/") {
+        emitBinaryOperator(m_output_file.get(), "div");
+    } else if (op == "mod") {
+        emitBinaryOperator(m_output_file.get(), "rem");
+    }
+
+    emitPush(m_output_file.get());
+
+    m_is_lhs = old;
+}
 
 void CodeGenerator::visit(UnaryOperatorNode &p_un_op) {}
 
