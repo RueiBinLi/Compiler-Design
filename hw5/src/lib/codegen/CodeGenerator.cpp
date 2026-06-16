@@ -115,14 +115,14 @@ void CodeGenerator::visit(ProgramNode &p_program) {
              visit_ast_node);
     m_in_global_scope = false;
 
+    dumpInstructions(m_output_file.get(),
+        ".section    .text\n"
+        "    .align 2\n");
+
     m_next_local_offset = -12;
     m_local_offsets.clear();
     for_each(p_program.getFuncNodes().begin(), p_program.getFuncNodes().end(),
              visit_ast_node);
-
-    dumpInstructions(m_output_file.get(),
-        ".section    .text\n"
-        "    .align 2\n");
 
     m_next_local_offset = -12;
     m_local_offsets.clear();
@@ -191,20 +191,65 @@ void CodeGenerator::visit(FunctionNode &p_function) {
     m_symbol_manager.pushScope(
         std::move(m_symbol_table_of_scoping_nodes.at(&p_function)));
 
-    p_function.visitChildNodes(*this);
+    const char *name = p_function.getNameCString();
+    const auto &parameters = p_function.getParameters();
+    auto parameters_num = p_function.getParametersNum(parameters);
+
+    emitFunctionHeader(m_output_file.get(), name);
+    emitFunctionPrologue(m_output_file.get());
+
+    int i = 0;
+    for (const auto &param_decl : parameters) {
+        for (const auto &param_var : param_decl->getVariables()) {
+            auto entry = m_symbol_manager.lookup(
+                param_var->getNameCString()
+            );
+            // if (entry == nullptr) return;
+            if (entry == nullptr) {
+                fprintf(stderr, "[codegen] cannot find parameter: %s in function %s\n",
+                        param_var->getNameCString(),
+                        p_function.getNameCString());
+                continue;
+            }
+
+            std::string reg = "a" + std::to_string(i++);
+            int offset = m_next_local_offset;
+            m_local_offsets[entry] = m_next_local_offset;
+            m_next_local_offset -= 4;
+
+            dumpInstructions(m_output_file.get(),
+                "   sw %s, %d(s0)\n",
+                reg.c_str(), offset);
+        }
+    }
+
+    p_function.getBody().accept(*this);
+
+    emitFunctionEpilogue(m_output_file.get(), name);
 
     // Remove the entries in the hash table
     m_symbol_manager.popScope();
 }
 
 void CodeGenerator::visit(CompoundStatementNode &p_compound_statement) {
+    auto it = m_symbol_table_of_scoping_nodes.find(&p_compound_statement);
+
+    if (it != m_symbol_table_of_scoping_nodes.end()) {
+        m_symbol_manager.pushScope(std::move(it->second));
+        p_compound_statement.visitChildNodes(*this);
+        m_symbol_manager.popScope();
+    } else {
+        // Function body may already use the FunctionNode scope.
+        // So no need to push another scope here.
+        p_compound_statement.visitChildNodes(*this);
+    }
     // Reconstruct the scope for looking up the symbol entry.
-    m_symbol_manager.pushScope(
-        std::move(m_symbol_table_of_scoping_nodes.at(&p_compound_statement)));
+    // m_symbol_manager.pushScope(
+    //     std::move(m_symbol_table_of_scoping_nodes.at(&p_compound_statement)));
 
-    p_compound_statement.visitChildNodes(*this);
+    // p_compound_statement.visitChildNodes(*this);
 
-    m_symbol_manager.popScope();
+    // m_symbol_manager.popScope();
 }
 
 void CodeGenerator::visit(PrintNode &p_print) {
@@ -253,7 +298,23 @@ void CodeGenerator::visit(BinaryOperatorNode &p_bin_op) {
 
 void CodeGenerator::visit(UnaryOperatorNode &p_un_op) {}
 
-void CodeGenerator::visit(FunctionInvocationNode &p_func_invocation) {}
+void CodeGenerator::visit(FunctionInvocationNode &p_func_invocation) {
+    const auto &Arguments = p_func_invocation.getArguments();
+    for (const auto &Arg : Arguments) {
+        Arg->accept(*this);
+    }
+
+    int Arguments_num = Arguments.size();
+    for (int i = Arguments_num - 1; i >= 0; i--) {
+        std::string reg = "a" + std::to_string(i);
+        emitPop(m_output_file.get(), reg.c_str());
+    }
+    dumpInstructions(m_output_file.get(),
+        "   jal ra, %s\n"
+        "   mv t0, a0\n",
+        p_func_invocation.getNameCString());
+    emitPush(m_output_file.get());
+}
 
 void CodeGenerator::visit(VariableReferenceNode &p_variable_ref) {
     auto entry = m_symbol_manager.lookup(
@@ -330,4 +391,11 @@ void CodeGenerator::visit(ForNode &p_for) {
     m_symbol_manager.popScope();
 }
 
-void CodeGenerator::visit(ReturnNode &p_return) {}
+void CodeGenerator::visit(ReturnNode &p_return) {
+    p_return.visitChildNodes(*this);
+
+    dumpInstructions(m_output_file.get(),
+        "   lw t0, 0(sp)\n"
+        "   addi sp, sp, 4\n"
+        "   mv a0, t0\n");
+}
