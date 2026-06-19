@@ -25,6 +25,10 @@ class ForNode final : public AstNode {
 
     const ConstantValueNode &getLowerBound() const;
     const ConstantValueNode &getUpperBound() const;
+    
+    AssignmentNode &getInitStmt() { return *m_init_stmt; }
+    ExpressionNode &getEndCondition() { return *m_end_condition; }
+    CompoundStatementNode &getBody() { return *m_body; }
 
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
