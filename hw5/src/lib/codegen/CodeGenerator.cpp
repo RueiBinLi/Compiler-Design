@@ -429,25 +429,36 @@ void CodeGenerator::visit(IfNode &p_if) {
     int label = m_label_count++;
 
     emitPop(m_output_file.get(), "t0");
-    dumpInstructions(m_output_file.get(),
-        "   beq t0, zero, L_else_%d\n"
-        "L_if_%d:\n",
-        label, label);
-    
-    auto &body = p_if.getBody();
-    body.accept(*this);
 
-    dumpInstructions(m_output_file.get(),
-        "   j L_if_end_%d\n"
-        "L_else_%d:\n",
-        label, label);
-    
-    auto &else_body = p_if.getElseBody();
-    else_body.accept(*this);
+    if (p_if.hasElseBody()) {
+        dumpInstructions(m_output_file.get(),
+            "   beq t0, zero, L_else_%d\n"
+            "L_if_%d:\n",
+            label, label);
+        
+        auto &body = p_if.getBody();
+        body.accept(*this);
+
+        dumpInstructions(m_output_file.get(),
+            "   j L_if_end_%d\n"
+            "L_else_%d:\n",
+            label, label);
+        
+        auto &else_body = p_if.getElseBody();
+        else_body.accept(*this);
+    } else {
+        dumpInstructions(m_output_file.get(),
+            "   beq t0, zero, L_if_end_%d\n"
+            "L_if_%d:\n",
+            label, label);
+        
+        auto &body = p_if.getBody();
+        body.accept(*this);
+    }
 
     dumpInstructions(m_output_file.get(),
         "L_if_end_%d:\n",
-        label);
+        label);    
 }
 
 void CodeGenerator::visit(WhileNode &p_while) {
