@@ -323,7 +323,38 @@ void CodeGenerator::visit(BinaryOperatorNode &p_bin_op) {
     m_is_lhs = old;
 }
 
-void CodeGenerator::visit(UnaryOperatorNode &p_un_op) {}
+void CodeGenerator::visit(UnaryOperatorNode &p_un_op) {
+    bool old = m_is_lhs;
+    m_is_lhs = false;
+
+    std::string op = p_un_op.getOpCString();
+    ExpressionNode &operand = p_un_op.getOperand();
+
+    operand.accept(*this);
+
+    m_is_lhs = old;
+
+    if (op == "neg") {
+        emitPop(m_output_file.get(), "t0");
+        dumpInstructions(m_output_file.get(),
+            "   sub t0, zero, t0\n");
+        emitPush(m_output_file.get());
+    } else if (op == "not") {
+        int label = m_label_count++;
+
+        emitPop(m_output_file.get(), "t0");
+        dumpInstructions(m_output_file.get(),
+            "   li t1, 0\n"
+            "   beq t0, zero, L_not_true_%d\n"
+            "   j L_not_end_%d\n"
+            "L_not_true_%d:\n"
+            "   li t1, 1\n"
+            "L_not_end_%d:\n"
+            "   mv t0, t1\n",
+            label, label, label, label);
+        emitPush(m_output_file.get());
+    }
+}
 
 void CodeGenerator::visit(FunctionInvocationNode &p_func_invocation) {
     const auto &Arguments = p_func_invocation.getArguments();
