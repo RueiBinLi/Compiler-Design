@@ -26,6 +26,7 @@ class IfNode final : public AstNode {
 
     CompoundStatementNode &getBody() { return *m_body; }
     CompoundStatementNode &getElseBody() { return *m_else_body; }
+    bool hasElseBody() const { return m_else_body != nullptr; }
 
     void accept(AstNodeVisitor &p_visitor) override { p_visitor.visit(*this); }
     void visitChildNodes(AstNodeVisitor &p_visitor) override;
