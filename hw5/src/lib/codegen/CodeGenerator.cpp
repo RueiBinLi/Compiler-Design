@@ -66,6 +66,19 @@ namespace {
             "   %s t0, t1, t0\n",
             op);
     }
+
+    // Push 0 or 1 by operator, so that the conditional statement can use this to jump
+    static void emitRelationalOperator(FILE *p_out_file, const char *op, const char *left, const char *right, int label) {
+        dumpInstructions(p_out_file,
+            "   li t2, 0\n"
+            "   %s %s, %s, L_true_%d\n"
+            "   j L_end_%d\n"
+            "L_true_%d:\n"
+            "   li t2, 1\n"
+            "L_end_%d:\n"
+            "   mv t0, t2\n",
+            op, left, right, label, label, label, label);
+    }
 }
 
 CodeGenerator::CodeGenerator(const std::string &source_file_name,
@@ -279,6 +292,8 @@ void CodeGenerator::visit(BinaryOperatorNode &p_bin_op) {
     emitPop(m_output_file.get(), "t0");
     emitPop(m_output_file.get(), "t1");
 
+    int label = m_label_count++;
+
     if (op == "+") {
         emitBinaryOperator(m_output_file.get(), "add");
     } else if (op == "-") {
@@ -289,7 +304,19 @@ void CodeGenerator::visit(BinaryOperatorNode &p_bin_op) {
         emitBinaryOperator(m_output_file.get(), "div");
     } else if (op == "mod") {
         emitBinaryOperator(m_output_file.get(), "rem");
-    }
+    } else if (op == "<") {
+        emitRelationalOperator(m_output_file.get(), "blt", "t1", "t0", label);
+    } else if (op == "<=") {
+        emitRelationalOperator(m_output_file.get(), "bge", "t0", "t1", label);
+    } else if (op == ">") {
+        emitRelationalOperator(m_output_file.get(), "blt", "t0", "t1", label);
+    } else if (op == ">=") {
+        emitRelationalOperator(m_output_file.get(), "bge", "t1", "t0", label);
+    } else if (op == "=") {
+        emitRelationalOperator(m_output_file.get(), "beq", "t1", "t0", label);
+    } else if (op == "<>") {
+        emitRelationalOperator(m_output_file.get(), "bne", "t1", "t0", label);
+    } 
 
     emitPush(m_output_file.get());
 
@@ -374,18 +401,133 @@ void CodeGenerator::visit(AssignmentNode &p_assignment) {
         "   sw t0, 0(t1)\n");
 }
 
-void CodeGenerator::visit(ReadNode &p_read) {}
+void CodeGenerator::visit(ReadNode &p_read) {
+    bool old = m_is_lhs;
 
-void CodeGenerator::visit(IfNode &p_if) {}
+    auto &expr = p_read.getTarget();
+    m_is_lhs = true;
+    expr.accept(*this);
 
-void CodeGenerator::visit(WhileNode &p_while) {}
+    m_is_lhs = old;
+
+    dumpInstructions(m_output_file.get(),
+        "   jal ra, readInt\n");
+    emitPop(m_output_file.get(), "t0");
+    dumpInstructions(m_output_file.get(),
+        "   sw a0, 0(t0)\n");
+}
+
+void CodeGenerator::visit(IfNode &p_if) {
+    bool old = m_is_lhs;
+
+    auto &condition = p_if.getCondition();
+    m_is_lhs = false;
+    condition.accept(*this);
+
+    m_is_lhs = old;
+
+    int label = m_label_count++;
+
+    emitPop(m_output_file.get(), "t0");
+    dumpInstructions(m_output_file.get(),
+        "   beq t0, zero, L_else_%d\n"
+        "L_if_%d:\n",
+        label, label);
+    
+    auto &body = p_if.getBody();
+    body.accept(*this);
+
+    dumpInstructions(m_output_file.get(),
+        "   j L_if_end_%d\n"
+        "L_else_%d:\n",
+        label, label);
+    
+    auto &else_body = p_if.getElseBody();
+    else_body.accept(*this);
+
+    dumpInstructions(m_output_file.get(),
+        "L_if_end_%d:\n",
+        label);
+}
+
+void CodeGenerator::visit(WhileNode &p_while) {
+    int label = m_label_count++;
+    
+    dumpInstructions(m_output_file.get(),
+        "L_while_begin_%d:\n",
+        label);
+   
+    bool old = m_is_lhs;
+
+    auto &condition = p_while.getCondition();
+    m_is_lhs = false;
+    condition.accept(*this);
+
+    m_is_lhs = old;
+
+    emitPop(m_output_file.get(), "t0");
+    dumpInstructions(m_output_file.get(),
+        "   beq t0, zero, L_while_end_%d\n",
+        label);
+
+    auto &body = p_while.getBody();
+    body.accept(*this);
+
+    dumpInstructions(m_output_file.get(),
+        "   j L_while_begin_%d\n"
+        "L_while_end_%d:\n",
+        label, label);
+}
 
 void CodeGenerator::visit(ForNode &p_for) {
     // Reconstruct the scope for looking up the symbol entry.
     m_symbol_manager.pushScope(
         std::move(m_symbol_table_of_scoping_nodes.at(&p_for)));
+    
+    auto entry = m_symbol_manager.lookup(
+        p_for.getInitStmt().getLvalue().getNameCString()
+    );
+    if (entry == nullptr) {
+        m_symbol_manager.popScope();
+        return;
+    }
 
-    p_for.visitChildNodes(*this);
+    int offset = m_next_local_offset;
+    m_local_offsets[entry] = offset;
+    m_next_local_offset -= 4;
+
+    p_for.getInitStmt().accept(*this);
+
+    int label = m_label_count++;
+    dumpInstructions(m_output_file.get(),
+        "L_for_condition_%d:\n",
+        label);
+
+    dumpInstructions(m_output_file.get(),
+        "   lw t0, %d(s0)\n",
+        offset);
+    emitPush(m_output_file.get());
+    
+    p_for.getEndCondition().accept(*this);
+    emitPop(m_output_file.get(), "t0");
+    emitPop(m_output_file.get(), "t1");
+
+    dumpInstructions(m_output_file.get(),
+        "   bge t1, t0, L_for_end_%d\n"
+        "L_for_begin_%d:\n",
+        label, label);
+
+    p_for.getBody().accept(*this);
+
+    dumpInstructions(m_output_file.get(),
+        "   lw t0, %d(s0)\n"
+        "   addi t0, t0, 1\n"
+        "   sw t0, %d(s0)\n"
+        "   j L_for_condition_%d\n"
+        "L_for_end_%d:\n",
+        offset, offset, label, label);
+    
+    // p_for.visitChildNodes(*this);
 
     // Remove the entries in the hash table
     m_symbol_manager.popScope();

@@ -23,6 +23,7 @@ class CodeGenerator final : public AstNodeVisitor {
     int m_next_local_offset = -12;
     std::unordered_map<const SymbolEntry *, int> m_local_offsets;
     bool m_is_lhs = false;
+    int m_label_count = 0;
 
   public:
     ~CodeGenerator() = default;
