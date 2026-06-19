@@ -207,6 +207,7 @@ void CodeGenerator::visit(FunctionNode &p_function) {
     const char *name = p_function.getNameCString();
     const auto &parameters = p_function.getParameters();
     auto parameters_num = p_function.getParametersNum(parameters);
+    m_current_function_end_label = std::string("L_func_end_") + name;
 
     emitFunctionHeader(m_output_file.get(), name);
     emitFunctionPrologue(m_output_file.get());
@@ -225,19 +226,32 @@ void CodeGenerator::visit(FunctionNode &p_function) {
                 continue;
             }
 
-            std::string reg = "a" + std::to_string(i++);
             int offset = m_next_local_offset;
             m_local_offsets[entry] = m_next_local_offset;
             m_next_local_offset -= 4;
 
-            dumpInstructions(m_output_file.get(),
-                "   sw %s, %d(s0)\n",
-                reg.c_str(), offset);
+            if (i <= 7) {
+                std::string reg = "a" + std::to_string(i);
+
+                dumpInstructions(m_output_file.get(),
+                    "   sw %s, %d(s0)\n",
+                    reg.c_str(), offset);
+            } else {
+                int caller_stack_offset = 4 * (parameters_num - 1 - i);
+                dumpInstructions(m_output_file.get(),
+                    "   lw t0, %d(s0)\n"
+                    "   sw t0, %d(s0)\n",
+                    caller_stack_offset, offset);
+            }
+            ++i;
         }
     }
 
     p_function.getBody().accept(*this);
 
+    dumpInstructions(m_output_file.get(),
+        "%s:\n",
+        m_current_function_end_label.c_str());
     emitFunctionEpilogue(m_output_file.get(), name);
 
     // Remove the entries in the hash table
@@ -363,14 +377,27 @@ void CodeGenerator::visit(FunctionInvocationNode &p_func_invocation) {
     }
 
     int Arguments_num = Arguments.size();
-    for (int i = Arguments_num - 1; i >= 0; i--) {
-        std::string reg = "a" + std::to_string(i);
-        emitPop(m_output_file.get(), reg.c_str());
+    int reg_arg_count = std::min(Arguments_num,8);
+    
+    for (int i = 0; i < reg_arg_count; i++) {
+        int stack_offset = 4 * (Arguments_num - 1 - i);
+        dumpInstructions(m_output_file.get(),
+            "   lw a%d, %d(sp)\n",
+            i, stack_offset);
     }
+
     dumpInstructions(m_output_file.get(),
-        "   jal ra, %s\n"
-        "   mv t0, a0\n",
+        "   jal ra, %s\n",
         p_func_invocation.getNameCString());
+
+    if (Arguments_num > 0) {
+        dumpInstructions(m_output_file.get(),
+            "   addi sp, sp, %d\n",
+            Arguments_num * 4);
+    }
+
+    dumpInstructions(m_output_file.get(),
+        "   mv t0, a0\n");
     emitPush(m_output_file.get());
 }
 
@@ -578,8 +605,9 @@ void CodeGenerator::visit(ForNode &p_for) {
 void CodeGenerator::visit(ReturnNode &p_return) {
     p_return.visitChildNodes(*this);
 
+    emitPop(m_output_file.get(), "t0");
     dumpInstructions(m_output_file.get(),
-        "   lw t0, 0(sp)\n"
-        "   addi sp, sp, 4\n"
-        "   mv a0, t0\n");
+        "   mv a0, t0\n"
+        "   j %s\n",
+        m_current_function_end_label.c_str());
 }
