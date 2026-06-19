@@ -24,6 +24,7 @@ class CodeGenerator final : public AstNodeVisitor {
     std::unordered_map<const SymbolEntry *, int> m_local_offsets;
     bool m_is_lhs = false;
     int m_label_count = 0;
+    std::string m_current_function_end_label;
 
   public:
     ~CodeGenerator() = default;
