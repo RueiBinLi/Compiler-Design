@@ -51,6 +51,8 @@ class CodeGenerator final : public AstNodeVisitor {
     void visit(WhileNode &p_while) override;
     void visit(ForNode &p_for) override;
     void visit(ReturnNode &p_return) override;
+    void emitArrayAddress(VariableReferenceNode &p_var_ref, const SymbolEntry *entry);
+    void emitArrayBaseAddress(const SymbolEntry *entry, const char *name);
 };
 
 #endif

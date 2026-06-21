@@ -79,6 +79,100 @@ namespace {
             "   mv t0, t2\n",
             op, left, right, label, label, label, label);
     }
+
+    bool isArrayType(const PType *type) {
+        return type && !type->getDimensions().empty();
+    }
+
+    int getArrayElementCount(const PType *type) {
+        int count = 1;
+        for (auto dim : type->getDimensions()) {
+            count *= static_cast<int>(dim);
+        }
+        return count;
+    }
+
+    int getArrayBytes(const PType *type) {
+        return getArrayElementCount(type) * 4;
+    }
+
+    int getStride(const std::vector<uint64_t> &dims, int index_pos) {
+        int stride = 1;
+        for (int i = index_pos + 1; i < static_cast<int>(dims.size()); i++) {
+            stride *= static_cast<int>(dims[i]);
+        }
+        return stride;
+    }
+
+    bool isArrayParameter(const SymbolEntry *entry) {
+        return entry->getKind() == SymbolEntry::KindEnum::kParameterKind &&
+            isArrayType(entry->getTypePtr());
+    }
+}
+
+void CodeGenerator::emitArrayBaseAddress(const SymbolEntry *entry, const char *name) {
+    if (entry->getLevel() == 0) {
+        dumpInstructions(m_output_file.get(),
+            "   la t0, %s\n",
+            name);
+    } else {
+        int offset = m_local_offsets[entry];
+
+        if (isArrayParameter(entry)) {
+            dumpInstructions(m_output_file.get(),
+                "   lw t0, %d(s0)\n",
+                offset);
+        } else {
+            dumpInstructions(m_output_file.get(),
+                "   addi t0, s0, %d\n",
+                offset);
+        }
+    }
+}
+
+void CodeGenerator::emitArrayAddress(VariableReferenceNode &p_var_ref, const SymbolEntry *entry) {
+    const PType *type = entry->getTypePtr();
+    const auto &dims = type->getDimensions();
+    const auto &indices = p_var_ref.getIndices();
+
+    dumpInstructions(m_output_file.get(),
+        "   li t0, 0\n");
+    emitPush(m_output_file.get());
+
+    bool old = m_is_lhs;
+    m_is_lhs = false;
+
+    for (int i = 0; i < static_cast<int>(indices.size()); i++) {
+        indices[i]->accept(*this);
+
+        emitPop(m_output_file.get(), "t0");
+
+        int stride = getStride(dims, i);
+
+        if (stride != 1) {
+            dumpInstructions(m_output_file.get(),
+                "   li t1, %d\n"
+                "   mul t0, t0, t1\n",
+                stride);
+        }
+
+        emitPop(m_output_file.get(), "t1");
+
+        dumpInstructions(m_output_file.get(),
+            "   add t0, t1, t0\n");
+
+        emitPush(m_output_file.get());
+    }
+
+    m_is_lhs = old;
+
+    emitArrayBaseAddress(entry, p_var_ref.getNameCString());
+
+    emitPop(m_output_file.get(), "t1");
+
+    dumpInstructions(m_output_file.get(),
+        "   slli t1, t1, 2\n"
+        "   add t0, t0, t1\n");
 }
 
 CodeGenerator::CodeGenerator(const std::string &source_file_name,
@@ -160,33 +254,61 @@ void CodeGenerator::visit(VariableNode &p_variable) {
     if (entry == nullptr) return;
 
     const char *name = p_variable.getNameCString();
+    const PType *type = entry->getTypePtr();
 
     if (m_in_global_scope) {
-        if (entry->getKind() == SymbolEntry::KindEnum::kVariableKind) {
-            dumpInstructions(m_output_file.get(),
-                ".comm %s, 4, 4\n", name);
-        } else if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
-            const char *value = p_variable.getConstantPtr()->getConstantValueCString();
-            dumpInstructions(m_output_file.get(),
-                ".section   .rodata\n"
-                "   .align 2\n"
-                "   .globl %s\n"
-                "   .type %s, @object\n"
-                "%s:\n"
-                "   .word %s\n",
-                name, name, name, value);
-        }
-    } else {
-        int offset = m_next_local_offset;
-        m_local_offsets[entry] = offset;
-        m_next_local_offset -= 4;
+        if (isArrayType(type)) {
+            int total_bytes = getArrayBytes(type);
 
-        if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
-            const char *value = p_variable.getConstantPtr()->getConstantValueCString();
-            dumpInstructions(m_output_file.get(),
-                "   li t0, %s\n"
-                "   sw t0, %d(s0)\n",
-                value, offset);
+            if (entry->getKind() == SymbolEntry::KindEnum::kVariableKind) {
+                dumpInstructions(m_output_file.get(),
+                    ".comm %s, %d, 4\n", name, total_bytes);
+            } else if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
+                const char *value = p_variable.getConstantPtr()->getConstantValueCString();
+                dumpInstructions(m_output_file.get(),
+                    ".section   .rodata\n"
+                    "   .align 2\n"
+                    "   .globl %s\n"
+                    "   .type %s, @object\n"
+                    "%s:\n"
+                    "   .word %s\n",
+                    name, name, name, value);
+            }
+        } else {
+            if (entry->getKind() == SymbolEntry::KindEnum::kVariableKind) {
+                dumpInstructions(m_output_file.get(),
+                    ".comm %s, 4, 4\n", name);
+            } else if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
+                const char *value = p_variable.getConstantPtr()->getConstantValueCString();
+                dumpInstructions(m_output_file.get(),
+                    ".section   .rodata\n"
+                    "   .align 2\n"
+                    "   .globl %s\n"
+                    "   .type %s, @object\n"
+                    "%s:\n"
+                    "   .word %s\n",
+                    name, name, name, value);
+            }
+        } 
+    } else {
+        if (isArrayType(type)) {
+            int total_bytes = getArrayBytes(type);
+            
+            int base_offset = m_next_local_offset - total_bytes + 4;
+            m_local_offsets[entry] = base_offset;
+            m_next_local_offset -= total_bytes;
+        } else {
+            int offset = m_next_local_offset;
+            m_local_offsets[entry] = offset;
+            m_next_local_offset -= 4;
+
+            if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
+                const char *value = p_variable.getConstantPtr()->getConstantValueCString();
+                dumpInstructions(m_output_file.get(),
+                    "   li t0, %s\n"
+                    "   sw t0, %d(s0)\n",
+                    value, offset);
+            }
         }
     }
 }
@@ -417,11 +539,16 @@ void CodeGenerator::visit(VariableReferenceNode &p_variable_ref) {
         p_variable_ref.getNameCString()
     );
     if (entry == nullptr) return;
+    const PType *type = entry->getTypePtr();
+
+    bool isArray = isArrayType(type);
+    const auto &indices = p_variable_ref.getIndices();
 
     const char *name = entry->getNameCString();
     auto it = m_local_offsets.find(entry);
     
-    if (it != m_local_offsets.end()) {
+    if (!isArray) {
+        if (it != m_local_offsets.end()) {
         int offset = it->second; 
         if (m_is_lhs) { // Address
             dumpInstructions(m_output_file.get(),
@@ -434,17 +561,41 @@ void CodeGenerator::visit(VariableReferenceNode &p_variable_ref) {
                 offset);
             emitPush(m_output_file.get());
         }
+        } else {
+            if (m_is_lhs) {
+                dumpInstructions(m_output_file.get(),
+                    "   la t0, %s\n",
+                    name);
+                emitPush(m_output_file.get());
+            } else {
+                dumpInstructions(m_output_file.get(),
+                    "   la t0, %s\n"
+                    "   lw t0, 0(t0)\n",
+                    name);
+                emitPush(m_output_file.get());
+            }
+        }
+        return;
+    }
+
+    if (isArray && indices.empty() && !m_is_lhs) {
+        emitArrayBaseAddress(entry, name);
+        emitPush(m_output_file.get());
+        return;
+    }
+
+    emitArrayAddress(p_variable_ref, entry);
+
+    bool full_indexed = indices.size() == type->getDimensions().size();
+
+    if (m_is_lhs) {
+        emitPush(m_output_file.get());
     } else {
-        if (m_is_lhs) {
+        if (full_indexed) {
             dumpInstructions(m_output_file.get(),
-                "   la t0, %s\n",
-                name);
+                "   lw t0, 0(t0)\n");
             emitPush(m_output_file.get());
         } else {
-            dumpInstructions(m_output_file.get(),
-                "   la t0, %s\n"
-                "   lw t0, 0(t0)\n",
-                name);
             emitPush(m_output_file.get());
         }
     }
