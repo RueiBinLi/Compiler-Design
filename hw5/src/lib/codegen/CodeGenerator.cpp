@@ -192,9 +192,17 @@ void CodeGenerator::visit(VariableNode &p_variable) {
 }
 
 void CodeGenerator::visit(ConstantValueNode &p_constant_value) {
+    std::string value = p_constant_value.getConstantValueCString();
+
+    if (value == "true") {
+        value = "1";
+    } else if (value == "false") {
+        value = "0";
+    }
+
     dumpInstructions(m_output_file.get(),
         "   li t0, %s\n",
-        p_constant_value.getConstantValueCString());
+        value.c_str());
     
     emitPush(m_output_file.get());
 }
@@ -203,6 +211,9 @@ void CodeGenerator::visit(FunctionNode &p_function) {
     // Reconstruct the scope for looking up the symbol entry.
     m_symbol_manager.pushScope(
         std::move(m_symbol_table_of_scoping_nodes.at(&p_function)));
+
+    m_next_local_offset = -12;
+    m_local_offsets.clear();
 
     const char *name = p_function.getNameCString();
     const auto &parameters = p_function.getParameters();
