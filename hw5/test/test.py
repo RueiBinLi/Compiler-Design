@@ -60,6 +60,7 @@ class Grader:
         "18": TestCase(CaseType.BONUS, 1.5, "18_bonus_string"),
         "19": TestCase(CaseType.BONUS, 1.5, "19_bonus_real_1"),
         "20": TestCase(CaseType.BONUS, 1.5, "20_bonus_real_2"),
+        "21": TestCase(CaseType.OPEN, 1.0, "21_opt_showcase"),
         "h1": TestCase(CaseType.HIDDEN, 5.0, "h01_variable_constant"),
         "h2": TestCase(CaseType.HIDDEN, 5.0, "h02_expr"),
         "h3": TestCase(CaseType.HIDDEN, 5.0, "h03_function"),
@@ -84,8 +85,9 @@ class Grader:
         # "my1": TestCase(CaseType.OPEN, 0.0, "my_test_case_1"),
     }
 
-    def __init__(self, executable: Path, io_file_path: Path) -> None:
+    def __init__(self, executable: Path, io_file_path: Path, optimize: bool = False) -> None:
         self.executable: Path = executable
+        self.optimize: bool = optimize
         self.io_file_path = io_file_path
         self.cases_to_run: list[TestCase] = list(self.CASES.values())
         self.diff_result: str = ""
@@ -163,6 +165,8 @@ class Grader:
 
         # Compile to risc-v
         compile_command: List[str] = [str(self.executable), str(case_path), "--save-path", str(self.asm_dir)]
+        if self.optimize:
+            compile_command.append("-O")
         compile_stdout: bytes
         compile_stderr: bytes
         _, compile_stdout, compile_stderr = self.execute_process(compile_command)
@@ -263,9 +267,10 @@ def main() -> int:
     parser.add_argument("--executable", help="executable to grade", type=Path, default=DIR.parent / "src" / "compiler")
     parser.add_argument("--io_file", help="IO file for io function", type=Path, default=DIR.parent / "test" / "io.c")
     parser.add_argument("--case_id", help="test case's ID", type=str)
+    parser.add_argument("--opt", help="compile with the optimizer enabled (-O)", action="store_true")
     args = parser.parse_args()
 
-    grader = Grader(args.executable, args.io_file)
+    grader = Grader(args.executable, args.io_file, args.opt)
     if args.case_id is not None:
         grader.set_case_id_to_run(args.case_id)
     return grader.run()

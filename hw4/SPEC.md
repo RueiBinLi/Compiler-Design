@@ -2,9 +2,7 @@
 
 **Introduction to Compiler Design by Prof. Yi-Ping You**
 
-### Due Date:
-
-To be announced.
+### Due Date: 23:59, June 01, 2026
 
 ---
 
@@ -631,6 +629,20 @@ Total of 105 points
 - Build: `make`
 - Execute: `./parser [input file]`
 - Test: `make test`
+
+> [!note]
+>Enabling Address Sanitizer may result in non-deterministic behavior when running `make test`, as the test results could vary each time. This issue can be resolved by disabling ASLR. To disable ASLR, run the following commands in your terminal:
+>```sh
+>sudo su
+>echo 0 > /proc/sys/kernel/randomize_va_space
+>```
+>Since the upcoming tasks will involve extensive memory operations, it is recommended to keep Address Sanitizer enabled to help detect memory issues.
+>
+>To re-enable ASLR, run the following commands:
+>```sh
+>sudo su
+>echo 2 > /proc/sys/kernel/randomize_va_space
+>```
 
 ### Build Project
 

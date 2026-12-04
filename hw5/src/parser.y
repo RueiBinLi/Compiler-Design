@@ -763,8 +763,24 @@ void yyerror(const char *msg) {
 
 int main(int argc, const char *argv[]) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: %s <filename> --save-path [save path]\n", argv[0]);
+        fprintf(stderr,
+                "Usage: %s <filename> [--dump-ast] [-O] [--save-path <dir>]\n",
+                argv[0]);
         exit(-1);
+    }
+
+    bool dump_ast = false;
+    bool optimize = false;
+    const char *save_path = "";
+    for (int i = 2; i < argc; ++i) {
+        if (strcmp(argv[i], "--dump-ast") == 0) {
+            dump_ast = true;
+        } else if (strcmp(argv[i], "-O") == 0 ||
+                   strcmp(argv[i], "--optimize") == 0) {
+            optimize = true;
+        } else if (strcmp(argv[i], "--save-path") == 0 && i + 1 < argc) {
+            save_path = argv[++i];
+        }
     }
 
     yyin = fopen(argv[1], "r");
@@ -775,7 +791,7 @@ int main(int argc, const char *argv[]) {
 
     yyparse();
 
-    if (argc >= 3 && strcmp(argv[2], "--dump-ast") == 0) {
+    if (dump_ast) {
         AstDumper ast_dumper;
         root->accept(ast_dumper);
     }
@@ -784,8 +800,8 @@ int main(int argc, const char *argv[]) {
     root->accept(sema_analyzer);
 
     CodeGenerator code_generator(
-        argv[1], (argc == 4) ? argv[3] : "",
-        std::move(sema_analyzer.acquireSymbolTableOfScopingNodes()));
+        argv[1], save_path,
+        std::move(sema_analyzer.acquireSymbolTableOfScopingNodes()), optimize);
     root->accept(code_generator);
 
     if (!sema_analyzer.hasError()) {
