@@ -1,6 +1,6 @@
 all: project
 
-.PHONY: restore project project-clean test test-clean board clean board-clean autograde docker-pull
+.PHONY: restore project project-clean test test-opt test-clean board clean board-clean autograde docker-pull
 
 IMAGE_NAME = compiler-s24-hw5
 DOCKERHUB_HOST_ACCOUNT = laiyt
@@ -15,6 +15,8 @@ project-clean:
 
 test: project
 	${MAKE} -C test/
+test-opt: project
+	${MAKE} test-opt -C test/
 test-clean:
 	${MAKE} clean -C test/
 

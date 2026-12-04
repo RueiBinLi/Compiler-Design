@@ -10,11 +10,16 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <limits>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace {
     static void dumpInstructions(FILE *p_out_file, const char *format, ...) {
@@ -104,10 +109,316 @@ namespace {
         return stride;
     }
 
+    /// Booleans are stored as 0/1; other literals are emitted verbatim.
+    std::string constantAsImmediate(const char *p_value) {
+        const std::string value = p_value;
+        if (value == "true") return "1";
+        if (value == "false") return "0";
+        return value;
+    }
+
     bool isArrayParameter(const SymbolEntry *entry) {
         return entry->getKind() == SymbolEntry::KindEnum::kParameterKind &&
             isArrayType(entry->getTypePtr());
     }
+
+    // ======================================================================
+    // Optimization helpers
+    // ======================================================================
+
+    /// Converts an integer or boolean literal to a 32-bit value.
+    /// Reals, strings, and integers that do not fit in 32 bits are rejected.
+    bool constantToInt32(const Constant *p_constant, int32_t &p_value) {
+        if (p_constant == nullptr) {
+            return false;
+        }
+        const PType *type = p_constant->getTypePtr();
+        if (type == nullptr || !type->getDimensions().empty()) {
+            return false;
+        }
+        if (type->isPrimitiveInteger()) {
+            const int64_t value = p_constant->integer();
+            if (value < std::numeric_limits<int32_t>::min() ||
+                value > std::numeric_limits<int32_t>::max()) {
+                return false;
+            }
+            p_value = static_cast<int32_t>(value);
+            return true;
+        }
+        if (type->isPrimitiveBool()) {
+            p_value = std::string(p_constant->getConstantValueCString()) == "true";
+            return true;
+        }
+        return false;
+    }
+
+    /// 32-bit two's-complement wrap-around, matching RISC-V `add`/`sub`/`mul`.
+    int32_t wrapToInt32(int64_t p_value) {
+        return static_cast<int32_t>(static_cast<uint32_t>(p_value));
+    }
+
+    /// Returns k if p_value == 2^k (k >= 1), otherwise -1.
+    int log2IfPowerOfTwo(int32_t p_value) {
+        if (p_value <= 1 || (p_value & (p_value - 1)) != 0) {
+            return -1;
+        }
+        int k = 0;
+        while ((1 << k) != p_value) {
+            ++k;
+        }
+        return k;
+    }
+
+    // ----------------------------------------------------------------------
+    // Peephole optimizer for the stack-machine assembly
+    // ----------------------------------------------------------------------
+
+    std::string trim(const std::string &p_line) {
+        const auto begin = p_line.find_first_not_of(" \t");
+        if (begin == std::string::npos) {
+            return "";
+        }
+        const auto end = p_line.find_last_not_of(" \t");
+        return p_line.substr(begin, end - begin + 1);
+    }
+
+    bool isPush(const std::vector<std::string> &p_lines, size_t i) {
+        return i + 1 < p_lines.size() &&
+               trim(p_lines[i]) == "addi sp, sp, -4" &&
+               trim(p_lines[i + 1]) == "sw t0, 0(sp)";
+    }
+
+    /// Matches `lw R, 0(sp)` + `addi sp, sp, 4` and returns R.
+    bool isPop(const std::vector<std::string> &p_lines, size_t i,
+               std::string &p_reg) {
+        if (i + 1 >= p_lines.size() || trim(p_lines[i + 1]) != "addi sp, sp, 4") {
+            return false;
+        }
+        const std::string line = trim(p_lines[i]);
+        const std::string prefix = "lw ";
+        const std::string suffix = ", 0(sp)";
+        if (line.compare(0, prefix.size(), prefix) != 0 ||
+            line.size() <= prefix.size() + suffix.size() ||
+            line.compare(line.size() - suffix.size(), suffix.size(), suffix) != 0) {
+            return false;
+        }
+        p_reg = line.substr(prefix.size(),
+                            line.size() - prefix.size() - suffix.size());
+        return true;
+    }
+
+    std::vector<std::string> splitOperands(const std::string &p_line,
+                                           std::string &p_opcode) {
+        std::vector<std::string> operands;
+        const auto space = p_line.find(' ');
+        p_opcode = p_line.substr(0, space);
+        if (space == std::string::npos) {
+            return operands;
+        }
+        std::stringstream rest(p_line.substr(space + 1));
+        std::string operand;
+        while (std::getline(rest, operand, ',')) {
+            operands.push_back(trim(operand));
+        }
+        return operands;
+    }
+
+    /// True for a simple instruction that only writes t0 and reads neither
+    /// `p_reg` nor sp: `li t0, C`, `la t0, sym`, `lw t0, off(base)`,
+    /// `addi t0, src, imm`. Such an instruction can be moved past a
+    /// `mv p_reg, t0` without changing the program's meaning.
+    bool onlyWritesT0(const std::string &p_line, const std::string &p_reg) {
+        std::string opcode;
+        const auto ops = splitOperands(trim(p_line), opcode);
+        if (ops.size() < 2 || ops[0] != "t0") {
+            return false;
+        }
+        auto reads = [&](const std::string &operand) {
+            return operand.find(p_reg) != std::string::npos ||
+                   operand.find("sp") != std::string::npos;
+        };
+        if (opcode == "li" || opcode == "la") {
+            return ops.size() == 2;
+        }
+        if (opcode == "lw") {
+            return ops.size() == 2 && !reads(ops[1]);
+        }
+        if (opcode == "addi") {
+            return ops.size() == 3 && !reads(ops[1]);
+        }
+        return false;
+    }
+
+    /// Repeatedly applies local rewrites until nothing changes:
+    ///   1. push t0; pop R             ->  mv R, t0       (nothing if R == t0)
+    ///   2. push t0; X; pop R          ->  mv R, t0; X    (X only writes t0)
+    ///   3. j L; L:                    ->  L:
+    ///   4. mv R, R                    ->  (removed)
+    std::vector<std::string> runPeephole(std::vector<std::string> p_lines) {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            std::vector<std::string> out;
+            out.reserve(p_lines.size());
+            for (size_t i = 0; i < p_lines.size(); ++i) {
+                std::string reg;
+                if (isPush(p_lines, i)) {
+                    if (isPop(p_lines, i + 2, reg)) {
+                        if (reg != "t0") {
+                            out.push_back("   mv " + reg + ", t0");
+                        }
+                        i += 3;
+                        changed = true;
+                        continue;
+                    }
+                    // Allow one or two t0-only instructions between the pair.
+                    bool matched = false;
+                    for (size_t gap = 1; gap <= 2 && !matched; ++gap) {
+                        if (!isPop(p_lines, i + 2 + gap, reg) || reg == "t0") {
+                            continue;
+                        }
+                        bool movable = true;
+                        for (size_t k = 0; k < gap; ++k) {
+                            movable = movable &&
+                                      onlyWritesT0(p_lines[i + 2 + k], reg);
+                        }
+                        if (!movable) {
+                            continue;
+                        }
+                        out.push_back("   mv " + reg + ", t0");
+                        for (size_t k = 0; k < gap; ++k) {
+                            out.push_back(p_lines[i + 2 + k]);
+                        }
+                        i += 2 + gap + 1;
+                        matched = true;
+                    }
+                    if (matched) {
+                        changed = true;
+                        continue;
+                    }
+                }
+
+                const std::string line = trim(p_lines[i]);
+                if (line.compare(0, 2, "j ") == 0 && i + 1 < p_lines.size() &&
+                    trim(p_lines[i + 1]) == line.substr(2) + ":") {
+                    changed = true;
+                    continue;
+                }
+                std::string opcode;
+                const auto ops = splitOperands(line, opcode);
+                if (opcode == "mv" && ops.size() == 2 && ops[0] == ops[1]) {
+                    changed = true;
+                    continue;
+                }
+                out.push_back(p_lines[i]);
+            }
+            p_lines.swap(out);
+        }
+        return p_lines;
+    }
+}
+
+bool CodeGenerator::tryFoldConstant(const ExpressionNode &p_expr,
+                                    int32_t &p_value) {
+    if (auto constant = dynamic_cast<const ConstantValueNode *>(&p_expr)) {
+        return constantToInt32(constant->getConstantPtr(), p_value);
+    }
+
+    if (auto ref = dynamic_cast<const VariableReferenceNode *>(&p_expr)) {
+        // Constant propagation: `var n: 10;` makes every `n` a literal 10.
+        if (!ref->getIndices().empty()) {
+            return false;
+        }
+        const SymbolEntry *entry = m_symbol_manager.lookup(ref->getNameCString());
+        if (entry == nullptr ||
+            entry->getKind() != SymbolEntry::KindEnum::kConstantKind) {
+            return false;
+        }
+        return constantToInt32(entry->getAttribute().constant(), p_value);
+    }
+
+    if (auto un_op = dynamic_cast<const UnaryOperatorNode *>(&p_expr)) {
+        int32_t operand;
+        if (!tryFoldConstant(un_op->getOperand(), operand)) {
+            return false;
+        }
+        switch (un_op->getOp()) {
+        case Operator::kNegOp:
+            p_value = wrapToInt32(-static_cast<int64_t>(operand));
+            return true;
+        case Operator::kNotOp:
+            p_value = operand == 0;
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    if (auto bin_op = dynamic_cast<const BinaryOperatorNode *>(&p_expr)) {
+        int32_t lhs, rhs;
+        if (!tryFoldConstant(bin_op->getLeftOperand(), lhs) ||
+            !tryFoldConstant(bin_op->getRightOperand(), rhs)) {
+            return false;
+        }
+        const int64_t l = lhs, r = rhs;
+        switch (bin_op->getOp()) {
+        case Operator::kPlusOp: p_value = wrapToInt32(l + r); return true;
+        case Operator::kMinusOp: p_value = wrapToInt32(l - r); return true;
+        case Operator::kMultiplyOp: p_value = wrapToInt32(l * r); return true;
+        case Operator::kDivideOp:
+        case Operator::kModOp:
+            // Leave run-time traps/overflow to the hardware semantics.
+            if (rhs == 0 ||
+                (lhs == std::numeric_limits<int32_t>::min() && rhs == -1)) {
+                return false;
+            }
+            p_value = bin_op->getOp() == Operator::kDivideOp ? lhs / rhs
+                                                              : lhs % rhs;
+            return true;
+        case Operator::kLessOp: p_value = lhs < rhs; return true;
+        case Operator::kLessOrEqualOp: p_value = lhs <= rhs; return true;
+        case Operator::kGreaterOp: p_value = lhs > rhs; return true;
+        case Operator::kGreaterOrEqualOp: p_value = lhs >= rhs; return true;
+        case Operator::kEqualOp: p_value = lhs == rhs; return true;
+        case Operator::kNotEqualOp: p_value = lhs != rhs; return true;
+        default:
+            return false;
+        }
+    }
+
+    return false;
+}
+
+void CodeGenerator::emitFoldedConstant(int32_t p_value) {
+    dumpInstructions(m_output_file.get(), "   li t0, %d\n", p_value);
+    emitPush(m_output_file.get());
+}
+
+void CodeGenerator::flushOutput() {
+    // Closing the memory stream finalizes m_asm_buffer / m_asm_buffer_size.
+    m_output_file.reset();
+    std::string assembly(m_asm_buffer ? m_asm_buffer : "", m_asm_buffer_size);
+    free(m_asm_buffer);
+    m_asm_buffer = nullptr;
+
+    if (m_optimize) {
+        std::vector<std::string> lines;
+        std::stringstream stream(assembly);
+        std::string line;
+        while (std::getline(stream, line)) {
+            lines.push_back(line);
+        }
+        assembly.clear();
+        for (const auto &optimized : runPeephole(std::move(lines))) {
+            assembly += optimized;
+            assembly += '\n';
+        }
+    }
+
+    FILE *out = fopen(m_output_file_path.c_str(), "w");
+    assert(out && "Failed to open output file");
+    fputs(assembly.c_str(), out);
+    fclose(out);
 }
 
 void CodeGenerator::emitArrayBaseAddress(const SymbolEntry *entry, const char *name) {
@@ -179,10 +490,12 @@ CodeGenerator::CodeGenerator(const std::string &source_file_name,
                              const std::string &save_path,
                              std::unordered_map<SemanticAnalyzer::AstNodeAddr,
                                                       SymbolManager::Table>
-                                 &&p_symbol_table_of_scoping_nodes)
+                                 &&p_symbol_table_of_scoping_nodes,
+                             bool p_optimize)
     : m_symbol_manager(false /* no dump */),
       m_source_file_path(source_file_name),
-      m_symbol_table_of_scoping_nodes(std::move(p_symbol_table_of_scoping_nodes)) {
+      m_symbol_table_of_scoping_nodes(std::move(p_symbol_table_of_scoping_nodes)),
+      m_optimize(p_optimize) {
     // FIXME: assume that the source file is always xxxx.p
     const auto &real_path =
         save_path.empty() ? std::string{"."} : save_path;
@@ -197,8 +510,10 @@ CodeGenerator::CodeGenerator(const std::string &source_file_name,
     auto output_file_path{
         real_path + "/" +
         source_file_name.substr(slash_pos, dot_pos - slash_pos) + ".S"};
-    m_output_file.reset(fopen(output_file_path.c_str(), "w"));
-    assert(m_output_file.get() && "Failed to open output file");
+    m_output_file_path = output_file_path;
+    // Buffer the assembly in memory; flushOutput() writes it to disk.
+    m_output_file.reset(open_memstream(&m_asm_buffer, &m_asm_buffer_size));
+    assert(m_output_file.get() && "Failed to open output buffer");
 }
 
 void CodeGenerator::visit(ProgramNode &p_program) {
@@ -241,6 +556,8 @@ void CodeGenerator::visit(ProgramNode &p_program) {
     emitFunctionEpilogue(m_output_file.get(), "main");
 
     m_symbol_manager.popScope();
+
+    flushOutput();
 }
 
 void CodeGenerator::visit(DeclNode &p_decl) {
@@ -264,7 +581,8 @@ void CodeGenerator::visit(VariableNode &p_variable) {
                 dumpInstructions(m_output_file.get(),
                     ".comm %s, %d, 4\n", name, total_bytes);
             } else if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
-                const char *value = p_variable.getConstantPtr()->getConstantValueCString();
+                const std::string value_str = constantAsImmediate(p_variable.getConstantPtr()->getConstantValueCString());
+                const char *value = value_str.c_str();
                 dumpInstructions(m_output_file.get(),
                     ".section   .rodata\n"
                     "   .align 2\n"
@@ -279,7 +597,8 @@ void CodeGenerator::visit(VariableNode &p_variable) {
                 dumpInstructions(m_output_file.get(),
                     ".comm %s, 4, 4\n", name);
             } else if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
-                const char *value = p_variable.getConstantPtr()->getConstantValueCString();
+                const std::string value_str = constantAsImmediate(p_variable.getConstantPtr()->getConstantValueCString());
+                const char *value = value_str.c_str();
                 dumpInstructions(m_output_file.get(),
                     ".section   .rodata\n"
                     "   .align 2\n"
@@ -303,7 +622,8 @@ void CodeGenerator::visit(VariableNode &p_variable) {
             m_next_local_offset -= 4;
 
             if (entry->getKind() == SymbolEntry::KindEnum::kConstantKind) {
-                const char *value = p_variable.getConstantPtr()->getConstantValueCString();
+                const std::string value_str = constantAsImmediate(p_variable.getConstantPtr()->getConstantValueCString());
+                const char *value = value_str.c_str();
                 dumpInstructions(m_output_file.get(),
                     "   li t0, %s\n"
                     "   sw t0, %d(s0)\n",
@@ -392,16 +712,33 @@ void CodeGenerator::visit(FunctionNode &p_function) {
 }
 
 void CodeGenerator::visit(CompoundStatementNode &p_compound_statement) {
+    auto visit_children = [&]() {
+        if (!m_optimize) {
+            p_compound_statement.visitChildNodes(*this);
+            return;
+        }
+        for (const auto &decl : p_compound_statement.getDeclNodes()) {
+            decl->accept(*this);
+        }
+        for (const auto &stmt : p_compound_statement.getStmtNodes()) {
+            stmt->accept(*this);
+            // Dead-code elimination: nothing after `return` can execute.
+            if (dynamic_cast<ReturnNode *>(stmt.get()) != nullptr) {
+                break;
+            }
+        }
+    };
+
     auto it = m_symbol_table_of_scoping_nodes.find(&p_compound_statement);
 
     if (it != m_symbol_table_of_scoping_nodes.end()) {
         m_symbol_manager.pushScope(std::move(it->second));
-        p_compound_statement.visitChildNodes(*this);
+        visit_children();
         m_symbol_manager.popScope();
     } else {
         // Function body may already use the FunctionNode scope.
         // So no need to push another scope here.
-        p_compound_statement.visitChildNodes(*this);
+        visit_children();
     }
     // Reconstruct the scope for looking up the symbol entry.
     // m_symbol_manager.pushScope(
@@ -433,6 +770,54 @@ void CodeGenerator::visit(BinaryOperatorNode &p_bin_op) {
     ExpressionNode &left_operand = p_bin_op.getLeftOperand();
     ExpressionNode &right_operand = p_bin_op.getRightOperand();
     std::string op = p_bin_op.getOpCString();
+
+    if (m_optimize) {
+        int32_t folded;
+        // Constant folding: evaluate the whole subtree at compile time.
+        if (tryFoldConstant(p_bin_op, folded)) {
+            emitFoldedConstant(folded);
+            m_is_lhs = old;
+            return;
+        }
+
+        int32_t lhs_value = 0, rhs_value = 0;
+        const bool lhs_const = tryFoldConstant(left_operand, lhs_value);
+        const bool rhs_const = tryFoldConstant(right_operand, rhs_value);
+
+        // Algebraic simplification: x+0, 0+x, x-0, x*1, 1*x, x/1 -> x.
+        ExpressionNode *only = nullptr;
+        if (op == "+" && rhs_const && rhs_value == 0) only = &left_operand;
+        else if (op == "+" && lhs_const && lhs_value == 0) only = &right_operand;
+        else if (op == "-" && rhs_const && rhs_value == 0) only = &left_operand;
+        else if (op == "*" && rhs_const && rhs_value == 1) only = &left_operand;
+        else if (op == "*" && lhs_const && lhs_value == 1) only = &right_operand;
+        else if (op == "/" && rhs_const && rhs_value == 1) only = &left_operand;
+        if (only != nullptr) {
+            only->accept(*this);
+            m_is_lhs = old;
+            return;
+        }
+
+        // Strength reduction: x * 2^k -> x << k.
+        if (op == "*") {
+            int shift = -1;
+            ExpressionNode *other = nullptr;
+            if (rhs_const && (shift = log2IfPowerOfTwo(rhs_value)) > 0) {
+                other = &left_operand;
+            } else if (lhs_const && (shift = log2IfPowerOfTwo(lhs_value)) > 0) {
+                other = &right_operand;
+            }
+            if (other != nullptr) {
+                other->accept(*this);
+                emitPop(m_output_file.get(), "t0");
+                dumpInstructions(m_output_file.get(),
+                    "   slli t0, t0, %d\n", shift);
+                emitPush(m_output_file.get());
+                m_is_lhs = old;
+                return;
+            }
+        }
+    }
     left_operand.accept(*this);
     right_operand.accept(*this);
 
@@ -476,6 +861,13 @@ void CodeGenerator::visit(UnaryOperatorNode &p_un_op) {
 
     std::string op = p_un_op.getOpCString();
     ExpressionNode &operand = p_un_op.getOperand();
+
+    int32_t folded;
+    if (m_optimize && tryFoldConstant(p_un_op, folded)) {
+        emitFoldedConstant(folded);
+        m_is_lhs = old;
+        return;
+    }
 
     operand.accept(*this);
 
@@ -545,6 +937,14 @@ void CodeGenerator::visit(VariableReferenceNode &p_variable_ref) {
     const auto &indices = p_variable_ref.getIndices();
 
     const char *name = entry->getNameCString();
+
+    // Constant propagation: read a named scalar constant as an immediate.
+    int32_t folded;
+    if (m_optimize && !m_is_lhs && tryFoldConstant(p_variable_ref, folded)) {
+        emitFoldedConstant(folded);
+        return;
+    }
+
     auto it = m_local_offsets.find(entry);
     
     if (!isArray) {
@@ -641,6 +1041,18 @@ void CodeGenerator::visit(IfNode &p_if) {
     bool old = m_is_lhs;
 
     auto &condition = p_if.getCondition();
+
+    // Dead-code elimination: a constant condition keeps only one branch.
+    int32_t folded;
+    if (m_optimize && tryFoldConstant(condition, folded)) {
+        if (folded != 0) {
+            p_if.getBody().accept(*this);
+        } else if (p_if.hasElseBody()) {
+            p_if.getElseBody().accept(*this);
+        }
+        return;
+    }
+
     m_is_lhs = false;
     condition.accept(*this);
 
@@ -682,6 +1094,13 @@ void CodeGenerator::visit(IfNode &p_if) {
 }
 
 void CodeGenerator::visit(WhileNode &p_while) {
+    // Dead-code elimination: `while false` never runs its body.
+    int32_t folded;
+    if (m_optimize && tryFoldConstant(p_while.getCondition(), folded) &&
+        folded == 0) {
+        return;
+    }
+
     int label = m_label_count++;
     
     dumpInstructions(m_output_file.get(),

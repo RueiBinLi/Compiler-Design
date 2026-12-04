@@ -5,6 +5,7 @@
 #include "sema/SymbolTable.hpp"
 #include "visitor/AstNodeVisitor.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -26,13 +27,31 @@ class CodeGenerator final : public AstNodeVisitor {
     int m_label_count = 0;
     std::string m_current_function_end_label;
 
+    // ---- Optimization (enabled with `-O`) ----
+    // Assembly is first written into an in-memory buffer so that a peephole
+    // pass can rewrite it before it reaches the output file.
+    bool m_optimize = false;
+    std::string m_output_file_path;
+    char *m_asm_buffer = nullptr;
+    size_t m_asm_buffer_size = 0;
+
+    /// Evaluates `p_expr` at compile time if it only involves integer/boolean
+    /// literals, named constants, and side-effect-free operators.
+    bool tryFoldConstant(const ExpressionNode &p_expr, int32_t &p_value);
+    /// Emits `li t0, value` + push, i.e. the folded form of an expression.
+    void emitFoldedConstant(int32_t p_value);
+    /// Writes the buffered assembly to disk, running the peephole pass first
+    /// when optimization is enabled.
+    void flushOutput();
+
   public:
     ~CodeGenerator() = default;
     CodeGenerator(const std::string &source_file_name,
                   const std::string &save_path,
                   std::unordered_map<SemanticAnalyzer::AstNodeAddr,
                                            SymbolManager::Table>
-                      &&p_symbol_table_of_scoping_nodes);
+                      &&p_symbol_table_of_scoping_nodes,
+                  bool p_optimize = false);
 
     void visit(ProgramNode &p_program) override;
     void visit(DeclNode &p_decl) override;
